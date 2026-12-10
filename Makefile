@@ -324,7 +324,7 @@ prometheus: ## Install kube-prometheus-stack ($(PROM_CHART_VERSION)) + Grafana
 	$(KUBECTL) -n $(MONITORING_NS) get pods
 
 .PHONY: tekton-results
-tekton-results: ## Install Tekton Results (v0.20.0, KRCI manifest) + minimal Postgres
+tekton-results: ## Install Tekton Results (v0.21.0, KRCI manifest) + minimal Postgres
 	# Order: Postgres + DB secret (the manifest's results-primary / results-pguser-results
 	# contract) before the Results manifest. The api ConfigMap is in the manifest; TLS disabled.
 	$(KUBECTL) apply -f manifests/tekton-results-postgres.yaml

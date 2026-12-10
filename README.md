@@ -161,7 +161,7 @@ KubeRocketCI deploys still go through Argo CD. Read the design docs:
 | CI engine    | Tekton Pipelines / Triggers                | v1.6.7 / v0.37.1                | tekton-pipelines |
 | Platform     | KubeRocketCI (edp-install)                 | 3.16.1                          | krci             |
 | Monitoring   | kube-prometheus-stack (+Grafana)           | 91.5.2                          | monitoring       |
-| Run storage  | Tekton Results (+ minimal Postgres)        | v0.20.0                         | tekton-pipelines |
+| Run storage  | Tekton Results (+ minimal Postgres)        | v0.21.0                         | tekton-pipelines |
 | CD engine    | Argo CD (single instance)                  | chart 10.9.2 / v3.5.3           | argocd           |
 | Code quality | SonarQube (+ own Postgres, sonar-operator) | chart 2025.3.1 / 25.5-community | sonar            |
 | SCM          | GitLab CE (+ Container Registry)           | 19.5.8-ce                       | gitlab           |
