@@ -1,5 +1,5 @@
 # SonarQube values for LOCAL kind testing — KubeRocketCI code-quality engine.
-# Chart: sonarqube/sonarqube 2025.3.1 (Community) from https://SonarSource.github.io/helm-chart-sonarqube
+# Chart: sonarqube/sonarqube 2026.6.1000 (Community) from https://SonarSource.github.io/helm-chart-sonarqube
 #
 # Mirrors edp-cluster-add-ons/clusters/core/addons/sonar/values.yaml — BUT that file
 # nests everything under a `sonarqube:` subchart alias (it's an umbrella chart). Here we
@@ -9,10 +9,13 @@
 #   * monitoringPasscode set (chart REQUIRES it or the pod never becomes Ready).
 #   * ingress host -> sonar.127.0.0.1.nip.io (nginx).
 #   * the add-ons `eso:` block is dropped (no External Secrets locally).
+#   * initSysctl off: the init container cannot set vm.max_map_count inside a kind node
+#     (permission denied) and exits 1 while the Docker VM value is below the chart's 524288;
+#     Elasticsearch's bootstrap check needs 262144.
 
 image:
   repository: sonarqube
-  tag: "25.5.0.107428-community"
+  tag: "26.5.0.122743-community"
 community:
   enabled: true
 # Deployment (not StatefulSet) so `make sonar` can `rollout status deploy/sonar`.
@@ -44,15 +47,15 @@ plugins:
   install:
     - "https://github.com/sonar-auth-oidc/sonar-auth-oidc/releases/download/v3.0.0/sonar-auth-oidc-plugin-3.0.0.jar"
     - "https://github.com/checkstyle/sonar-checkstyle/releases/download/10.20.1/checkstyle-sonar-plugin-10.20.1.jar"
-    - "https://github.com/spotbugs/sonar-findbugs/releases/download/4.2.9/sonar-findbugs-plugin-4.2.9.jar"
-    - "https://github.com/jborgers/sonar-pmd/releases/download/3.5.1/sonar-pmd-plugin-3.5.1.jar"
+    - "https://github.com/spotbugs/sonar-findbugs/releases/download/4.7.0/sonar-findbugs-plugin-4.7.0.jar"
+    - "https://github.com/jborgers/sonar-pmd/releases/download/4.2.1/sonar-pmd-plugin-4.2.1.jar"
     - "https://github.com/sbaudoin/sonar-ansible/releases/download/v2.5.1/sonar-ansible-plugin-2.5.1.jar"
     - "https://github.com/sbaudoin/sonar-yaml/releases/download/v1.9.1/sonar-yaml-plugin-1.9.1.jar"
     - "https://github.com/Inform-Software/sonar-groovy/releases/download/1.8/sonar-groovy-plugin-1.8.jar"
-    - "https://github.com/mc1arke/sonarqube-community-branch-plugin/releases/download/25.5.0/sonarqube-community-branch-plugin-25.5.0.jar"
+    - "https://github.com/mc1arke/sonarqube-community-branch-plugin/releases/download/26.5.0/sonarqube-community-branch-plugin-26.5.0.jar"
 
-jvmCeOpts: -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-25.5.0.jar=ce
-jvmOpts: -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-25.5.0.jar=web
+jvmCeOpts: -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-26.5.0.jar=ce
+jvmOpts: -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-26.5.0.jar=web
 
 extraVolumes:
   - name: webapp
@@ -64,9 +67,9 @@ extraVolumeMounts:
 
 sonarProperties:
   sonar.ce.javaAdditionalOpts: >-
-    -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-25.5.0.jar=ce
+    -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-26.5.0.jar=ce
   sonar.web.javaAdditionalOpts: >-
-    -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-25.5.0.jar=web
+    -javaagent:/opt/sonarqube/extensions/plugins/sonarqube-community-branch-plugin-26.5.0.jar=web
   # Standard Experience (not Multi-Quality Rule mode).
   sonar.multi-quality-mode.enabled: "false"
 
@@ -80,7 +83,7 @@ extraInitContainers:
       - sh
       - -c
       - >
-        wget -O /tmp/sonarqube-webapp.zip https://github.com/mc1arke/sonarqube-community-branch-plugin/releases/download/25.5.0/sonarqube-webapp.zip &&
+        wget -O /tmp/sonarqube-webapp.zip https://github.com/mc1arke/sonarqube-community-branch-plugin/releases/download/26.5.0/sonarqube-webapp.zip &&
         unzip -o /tmp/sonarqube-webapp.zip -d /web &&
         chmod -R 755 /web &&
         chown -R 1000:0 /web &&
@@ -96,6 +99,9 @@ monitoringPasscode: "local-monitoring"
 # BEFORE this install, so `make sonar` applies it before `helm install`.
 setAdminPassword:
   passwordSecretName: sonar-admin-password
+
+initSysctl:
+  enabled: false
 
 env:
   - name: SONAR_TELEMETRY_ENABLE

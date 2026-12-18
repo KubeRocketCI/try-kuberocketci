@@ -56,8 +56,8 @@ MONITORING_NS      ?= monitoring
 # DB: manifests/sonar-postgres.yaml. sonar-operator + its CRs add the quality gate / ci-user.
 SONAR_REPO_NAME    ?= sonarqube
 SONAR_REPO_URL     ?= https://SonarSource.github.io/helm-chart-sonarqube
-SONAR_CHART_VERSION ?= 2025.3.1
-SONAR_OPERATOR_VERSION ?= 3.4.0
+SONAR_CHART_VERSION ?= 2026.6.1000
+SONAR_OPERATOR_VERSION ?= 3.5.0
 SONAR_NS           ?= sonar
 # Extra CA the Substrate egress gateway trusts for upstream TLS (<ns>/<configmap>, key gitlab-ca.crt); empty: none.
 SUBSTRATE_EGRESS_CA ?= krci/gitlab-ca
