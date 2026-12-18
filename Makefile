@@ -12,7 +12,7 @@ CTX                ?= kind-$(CLUSTER)
 KIND_NODE_IMAGE    ?= kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
 NS                 ?= krci
 WILDCARD           ?= 127.0.0.1.nip.io
-EDP_VERSION        ?= 3.16.1
+EDP_VERSION        ?= 3.17.0
 HELM_REPO_NAME     ?= epamedp
 HELM_REPO_URL      ?= https://epam.github.io/edp-helm-charts/stable
 # ingress-nginx is retired upstream; this is the final release. Its support table ends at
@@ -79,14 +79,11 @@ DEPTRACK_REPO_URL  ?= https://dependencytrack.github.io/helm-charts
 DEPTRACK_CHART_VERSION ?= 0.41.0
 DEPTRACK_NS        ?= dependency-track
 # DefectDojo (KRCI findings store: the security pipeline's Trivy/Grype upload, krci-security-operator,
-# Portal security views). Chart 1.9.70 = DefectDojo 3.5.200 (latest stable). edp-cluster-add-ons
-# clusters/core/addons/defectdojo still pins chart 1.9.12 = DefectDojo 2.55.2:
-# `make defectdojo-down && DEFECTDOJO_CHART_VERSION=1.9.12 make defectdojo`. The 2.x <-> 3.x database
-# migration is one-way: `make defectdojo-down` before every switch. krci-security-operator 0.2.0 is
-# tested with 3.5.200 only; 2.55.2 may work but is not tested.
+# Portal security views). Chart 1.9.70 = DefectDojo 3.5.200, the version the Portal and
+# krci-security-operator are tested with.
 # DB + broker: the chart's bundled PostgreSQL and Valkey.
-# DEFECTDOJO_CLUSTER_NAME = CLUSTER_NAME of krci-security-operator (default in-cluster); must equal
-# configEnv.DEFECTDOJO_CLUSTER_NAME in the Portal values.
+# DEFECTDOJO_CLUSTER_NAME = clusterName of krci-security-operator (default in-cluster); must equal
+# the spec.clusterName of the Stages: the Portal finds the runtime findings of an Environment by it.
 DEFECTDOJO_REPO_NAME ?= defectdojo
 DEFECTDOJO_REPO_URL  ?= https://raw.githubusercontent.com/DefectDojo/django-DefectDojo/helm-charts
 DEFECTDOJO_CHART_VERSION ?= 1.9.70
@@ -100,10 +97,10 @@ TRIVY_OPERATOR_REPO_URL  ?= https://aquasecurity.github.io/helm-charts
 TRIVY_OPERATOR_CHART_VERSION ?= 0.37.0
 TRIVY_OPERATOR_NS  ?= trivy-system
 # krci-security-operator (imports the Trivy reports into DefectDojo), installed by
-# `make defectdojo-integrate` in DEFECTDOJO_SECURITY_NS. Snapshot repo only: stable 0.1.0 predates
-# the namespace products. Unreleased build, both empty by default: SECURITY_OPERATOR_CHART = local
-# chart directory (<repo>/deploy-templates), SECURITY_OPERATOR_IMAGE = <repo>:<tag> loaded into kind.
-SECURITY_OPERATOR_VERSION ?= 0.2.0-SNAPSHOT.17
+# `make defectdojo-integrate` in DEFECTDOJO_SECURITY_NS from the stable repo. Unreleased build, both
+# empty by default: SECURITY_OPERATOR_CHART = local chart directory (<repo>/deploy-templates),
+# SECURITY_OPERATOR_IMAGE = <repo>:<tag> loaded into kind.
+SECURITY_OPERATOR_VERSION ?= 0.4.0
 SECURITY_OPERATOR_CHART ?=
 SECURITY_OPERATOR_IMAGE ?=
 # Images `preload` pulls into the host docker cache (survives `make down`) and loads into
@@ -297,6 +294,9 @@ krci: repo ## Install KubeRocketCI (edp-install $(EDP_VERSION), or SNAPSHOT=true
 	# Portal env secret must exist before the chart (envFrom on a missing Secret blocks the pod).
 	$(KUBECTL) create namespace $(NS) --dry-run=client -o yaml | $(KUBECTL) apply -f -
 	$(KUBECTL) -n $(NS) apply -f manifests/krci-portal-secret.yaml
+	# edp-install renders WorkerPool RBAC into krci-agents while the Portal values set
+	# AGENT_SUBSTRATE_URL; the namespace must exist.
+	$(KUBECTL) create namespace krci-agents --dry-run=client -o yaml | $(KUBECTL) apply -f -
 ifeq ($(SNAPSHOT),true)
 	# CRD-owning operators first: the umbrella base renders QuickLink CRs and edp-tekton a
 	# GitServer CR.
@@ -401,15 +401,15 @@ defectdojo: ## Install DefectDojo (chart $(DEFECTDOJO_CHART_VERSION), bundled Po
 	@echo "DefectDojo UI: http://defectdojo.$(WILDCARD)  (run 'make defectdojo-integrate' next)"
 
 .PHONY: defectdojo-integrate
-defectdojo-integrate: repo-snapshot ## (optional; re-run after make krci) Mint the admin API token; wire ci-defectdojo (ns krci), the Portal API key, defectdojo-credentials (ns krci-security, kept when present) + install krci-security-operator $(SECURITY_OPERATOR_VERSION)
+defectdojo-integrate: repo ## (optional; re-run after make krci) Mint the admin API token; wire ci-defectdojo (ns krci), the Portal DEFECTDOJO_TOKEN, defectdojo-credentials (ns krci-security, kept when present) + install krci-security-operator $(SECURITY_OPERATOR_VERSION)
 	CTX='$(CTX)' NS='$(NS)' DEFECTDOJO_NS='$(DEFECTDOJO_NS)' SECURITY_NS='$(DEFECTDOJO_SECURITY_NS)' \
 	  DEFECTDOJO_CLUSTER_NAME='$(DEFECTDOJO_CLUSTER_NAME)' WILDCARD='$(WILDCARD)' TRIVY_NS='$(TRIVY_OPERATOR_NS)' \
-	  SECURITY_OPERATOR_VERSION='$(SECURITY_OPERATOR_VERSION)' SECURITY_OPERATOR_REPO='$(SNAP_HELM_REPO_NAME)' \
+	  SECURITY_OPERATOR_VERSION='$(SECURITY_OPERATOR_VERSION)' SECURITY_OPERATOR_REPO='$(HELM_REPO_NAME)' \
 	  SECURITY_OPERATOR_CHART='$(SECURITY_OPERATOR_CHART)' SECURITY_OPERATOR_IMAGE='$(SECURITY_OPERATOR_IMAGE)' \
 	  bash scripts/defectdojo-integrate.sh
 
 .PHONY: defectdojo-down
-defectdojo-down: ## Uninstall krci-security-operator + DefectDojo + Trivy Operator, delete ns $(DEFECTDOJO_SECURITY_NS), $(DEFECTDOJO_NS) (database, secrets), $(TRIVY_OPERATOR_NS), the Trivy CRDs (all reports) + the integration credentials; run before switching 2.x/3.x
+defectdojo-down: ## Uninstall krci-security-operator + DefectDojo + Trivy Operator, delete ns $(DEFECTDOJO_SECURITY_NS), $(DEFECTDOJO_NS) (database, secrets), $(TRIVY_OPERATOR_NS), the Trivy CRDs (all reports) + the integration credentials
 	CTX='$(CTX)' NS='$(NS)' DEFECTDOJO_NS='$(DEFECTDOJO_NS)' SECURITY_NS='$(DEFECTDOJO_SECURITY_NS)' \
 	  WILDCARD='$(WILDCARD)' bash scripts/defectdojo-integrate.sh --remove
 	$(HELM) uninstall trivy-operator -n $(TRIVY_OPERATOR_NS) --ignore-not-found --wait --timeout 300s
@@ -490,8 +490,8 @@ status: ## Show cluster + KubeRocketCI status (tool URLs grouped at the bottom)
 	@$(KUBECTL) -n $(NS) get secret ci-sonarqube >/dev/null 2>&1 && { echo -n "    SONAR_TOKEN="; $(KUBECTL) -n $(NS) get secret ci-sonarqube -o jsonpath='{.data.token}' | base64 -d; echo; } || echo "    SONAR_TOKEN=(ci-sonarqube secret not found — run make sonar-integrate)"
 	@$(KUBECTL) get ns $(DEPTRACK_NS) >/dev/null 2>&1 && { $(KUBECTL) -n $(DEPTRACK_NS) get ingress deptrack >/dev/null 2>&1 && echo "    DEPENDENCY_TRACK_URL=https://deptrack.$(WILDCARD)" || echo "    DEPENDENCY_TRACK_URL=(deptrack ingress not found — run make deptrack)"; } || true
 	@$(KUBECTL) get ns $(DEPTRACK_NS) >/dev/null 2>&1 && { key=$$($(KUBECTL) -n $(NS) get secret krci-portal-secret -o jsonpath='{.data.DEPENDENCY_TRACK_API_KEY}' 2>/dev/null | base64 -d); [ -n "$$key" ] && echo "    DEPENDENCY_TRACK_API_KEY=$$key" || echo "    DEPENDENCY_TRACK_API_KEY=(not set in krci-portal-secret — run make deptrack-integrate)"; } || true
-	@$(KUBECTL) get ns $(DEFECTDOJO_NS) >/dev/null 2>&1 && { $(KUBECTL) -n $(DEFECTDOJO_NS) get ingress defectdojo >/dev/null 2>&1 && { echo "    DEFECTDOJO_URL=http://defectdojo.$(WILDCARD)"; echo "    DEFECTDOJO_WEB_URL=http://defectdojo.$(WILDCARD)"; echo "    DEFECTDOJO_CLUSTER_NAME=$(DEFECTDOJO_CLUSTER_NAME)"; } || echo "    DEFECTDOJO_URL=(defectdojo ingress not found — run make defectdojo)"; } || true
-	@$(KUBECTL) get ns $(DEFECTDOJO_NS) >/dev/null 2>&1 && { key=$$($(KUBECTL) -n $(DEFECTDOJO_SECURITY_NS) get secret defectdojo-credentials -o jsonpath='{.data.token}' 2>/dev/null | base64 -d); [ -n "$$key" ] && echo "    DEFECTDOJO_API_KEY=$$key" || echo "    DEFECTDOJO_API_KEY=(defectdojo-credentials not found — run make defectdojo-integrate)"; } || true
+	@$(KUBECTL) get ns $(DEFECTDOJO_NS) >/dev/null 2>&1 && { $(KUBECTL) -n $(DEFECTDOJO_NS) get ingress defectdojo >/dev/null 2>&1 && { echo "    DEFECTDOJO_URL=http://defectdojo.$(WILDCARD)"; echo "    DEFECTDOJO_WEB_URL=http://defectdojo.$(WILDCARD)"; } || echo "    DEFECTDOJO_URL=(defectdojo ingress not found — run make defectdojo)"; } || true
+	@$(KUBECTL) get ns $(DEFECTDOJO_NS) >/dev/null 2>&1 && { key=$$($(KUBECTL) -n $(DEFECTDOJO_SECURITY_NS) get secret defectdojo-credentials -o jsonpath='{.data.token}' 2>/dev/null | base64 -d); [ -n "$$key" ] && echo "    DEFECTDOJO_TOKEN=$$key" || echo "    DEFECTDOJO_TOKEN=(defectdojo-credentials not found — run make defectdojo-integrate)"; } || true
 
 # ---- self-hosted git --------------------------------------------------------
 # GitLab is a platform dependency. gitlab-up runs before krci: the chart renders the

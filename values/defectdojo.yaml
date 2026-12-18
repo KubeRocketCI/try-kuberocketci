@@ -11,7 +11,7 @@
 #     the UI login works. No ssl redirect: the krci-security-operator client verifies TLS and has no
 #     insecure option, so it needs an http URL.
 #   * ingress host -> defectdojo.127.0.0.1.nip.io (nginx).
-# Targets chart 1.9.70 (DefectDojo 3.5.200); renders unchanged with 1.9.12 (2.55.2, the add-ons pin).
+# Targets chart 1.9.70 (DefectDojo 3.5.200).
 # One replica each (chart default): django (uwsgi + nginx), celery worker (solo pool), celery beat,
 # valkey, postgresql. The worker runs the post-import processing, so it stays.
 

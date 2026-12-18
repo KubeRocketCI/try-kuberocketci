@@ -79,8 +79,9 @@ spec:
       [ -f /var/gitlab-ca/gitlab-ca.crt ] && export NODE_EXTRA_CA_CERTS=/var/gitlab-ca/gitlab-ca.crt
       export upBase64=$(echo -n ${CI_USERNAME}:${CI_PASSWORD} | base64)
       export npm_config_userconfig=/var/configmap/.npmrc-ci
+      export npm_config_cache=$NPM_CACHE_DIR
       export NEXUS_HOST="//${NEXUS_HOST_URL#*://}"
-      npm cache verify --cache $NPM_CACHE_DIR
+      npm cache verify
       npm ci
     volumeMounts:
     - mountPath: /var/configmap

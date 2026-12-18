@@ -5,16 +5,17 @@
 #     secret defectdojo/defectdojo, key DD_ADMIN_PASSWORD). The token is stable per user.
 #   * CI: secret/ci-defectdojo (keys url, token) in ns krci, read by the edp-tekton `security` and
 #     `image-scan` tasks. Only when ns krci exists. url = the Service URL.
-#   * Portal: DEFECTDOJO_API_KEY in secret/krci-portal-secret, restart on a change. Only when the
-#     Secret exists. DEFECTDOJO_URL / DEFECTDOJO_WEB_URL / DEFECTDOJO_CLUSTER_NAME: Portal values
-#     (values/edp-install.yaml, values/snapshot/krci-portal.yaml).
+#   * Portal: DEFECTDOJO_TOKEN in secret/krci-portal-secret, restart on a change. Only when the
+#     Secret exists. DEFECTDOJO_URL / DEFECTDOJO_WEB_URL: Portal values (values/edp-install.yaml, values/snapshot/krci-portal.yaml).
+#     The testbed Portal uses the admin token; a real installation uses a Portal user without staff
+#     status, authorized on one Organization.
 #   * krci-security-operator: secret/defectdojo-credentials (keys url, token) in ns krci-security,
 #     created only when absent: a token put there by hand (for example one with minimal
 #     permissions) is kept; delete the Secret to get the admin token back. url =
 #     http://defectdojo.<wildcard>: the operator client verifies TLS and has no insecure option. The
 #     host resolves on the host through nip.io and in pods through a CoreDNS rewrite to
 #     ingress-nginx added here. Then Helm release krci-security-operator in ns krci-security:
-#     SECURITY_OPERATOR_VERSION from SECURITY_OPERATOR_REPO, values/krci-security-operator.yaml,
+#     SECURITY_OPERATOR_VERSION from SECURITY_OPERATOR_REPO (stable repo), values/krci-security-operator.yaml,
 #     clusterName = DEFECTDOJO_CLUSTER_NAME. SECURITY_OPERATOR_CHART (local chart directory) replaces
 #     the repo chart; SECURITY_OPERATOR_IMAGE (<repo>:<tag>, for example kind-loaded) replaces the
 #     chart image. Scale it to 0 to run the operator from the host (`make run` in its repo).
@@ -42,7 +43,7 @@ CLUSTER_NAME="${DEFECTDOJO_CLUSTER_NAME:-in-cluster}"
 OPERATOR_SECRET="${DEFECTDOJO_SECRET_NAME:-defectdojo-credentials}"
 OPERATOR=krci-security-operator
 SECURITY_OPERATOR_VERSION="${SECURITY_OPERATOR_VERSION:-}"
-SECURITY_OPERATOR_REPO="${SECURITY_OPERATOR_REPO:-epamedp-snapshot}"
+SECURITY_OPERATOR_REPO="${SECURITY_OPERATOR_REPO:-epamedp}"
 SECURITY_OPERATOR_CHART="${SECURITY_OPERATOR_CHART:-}"
 SECURITY_OPERATOR_IMAGE="${SECURITY_OPERATOR_IMAGE:-}"
 HELM="helm --kube-context $CTX"
@@ -60,9 +61,9 @@ if [ "${1:-}" = "--remove" ]; then
   if $KUBECTL get ns "$NS" >/dev/null 2>&1; then
     $KUBECTL -n "$NS" delete secret ci-defectdojo --ignore-not-found
     if $KUBECTL -n "$NS" get secret krci-portal-secret >/dev/null 2>&1 \
-      && [ -n "$($KUBECTL -n "$NS" get secret krci-portal-secret -o jsonpath='{.data.DEFECTDOJO_API_KEY}')" ]; then
-      echo "    removing the Portal API key + restart"
-      $KUBECTL -n "$NS" patch secret krci-portal-secret --type merge -p '{"data":{"DEFECTDOJO_API_KEY":null}}'
+      && [ -n "$($KUBECTL -n "$NS" get secret krci-portal-secret -o jsonpath='{.data.DEFECTDOJO_TOKEN}')" ]; then
+      echo "    removing the Portal DefectDojo token + restart"
+      $KUBECTL -n "$NS" patch secret krci-portal-secret --type merge -p '{"data":{"DEFECTDOJO_TOKEN":null}}'
       $KUBECTL -n "$NS" rollout restart deploy/krci-portal >/dev/null
     fi
   fi
@@ -195,13 +196,13 @@ print(json.dumps({"apiVersion": "v1", "kind": "Secret", "type": s["type"], "data
 
   if $KUBECTL -n "$NS" get secret krci-portal-secret >/dev/null 2>&1; then
     echo "==> Wiring DefectDojo into the in-cluster Portal"
-    have_key="$($KUBECTL -n "$NS" get secret krci-portal-secret -o jsonpath='{.data.DEFECTDOJO_API_KEY}' | base64 -d)"
+    have_key="$($KUBECTL -n "$NS" get secret krci-portal-secret -o jsonpath='{.data.DEFECTDOJO_TOKEN}' | base64 -d)"
     if [ "$have_key" != "$TOKEN" ]; then
       $KUBECTL -n "$NS" patch secret krci-portal-secret --type merge \
-        -p "{\"stringData\":{\"DEFECTDOJO_API_KEY\":\"${TOKEN}\"}}" >/dev/null
+        -p "{\"stringData\":{\"DEFECTDOJO_TOKEN\":\"${TOKEN}\"}}" >/dev/null
       PORTAL_CHANGED=1
     else
-      echo "    DEFECTDOJO_API_KEY present"
+      echo "    DEFECTDOJO_TOKEN present"
     fi
   else
     echo "    secret/krci-portal-secret missing: Portal skipped"
@@ -221,4 +222,4 @@ echo "    UI         : $DD_URL   (user admin; password via 'make status')"
 echo "    Operator   : deploy/$OPERATOR (ns $SECURITY_NS), secret/${OPERATOR_SECRET} -> $DD_URL, cluster $CLUSTER_NAME"
 echo "                 products: $CLUSTER_NAME/<namespace>; logs: kubectl -n $SECURITY_NS logs deploy/$OPERATOR"
 echo "    CI         : secret/ci-defectdojo (ns $NS) -> $DD_SVC_URL"
-echo "    Portal     : DEFECTDOJO_* (cluster name $CLUSTER_NAME)"
+echo "    Portal     : DEFECTDOJO_URL / DEFECTDOJO_WEB_URL (values), DEFECTDOJO_TOKEN (krci-portal-secret)"
