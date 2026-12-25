@@ -9,6 +9,7 @@ set -euo pipefail
 
 CTX="${CTX:-kind-krci}"
 NS="${NS:-krci}"
+ARGOCD_NS="${ARGOCD_NS:-argocd}"
 KUBECTL="kubectl --context $CTX"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 . "$HERE/scripts/lib/gitlab.sh"
@@ -44,6 +45,11 @@ onboard_krci_ci() {
   $KUBECTL -n "$NS" get secret ci-gitlab -o jsonpath='{.data.secretString}' 2>/dev/null | base64 -d >"$dir/secretString" 2>/dev/null || true
   [ -s "$dir/secretString" ] || openssl rand -hex 20 | tr -d '\n' >"$dir/secretString"
   apply_secret "$NS" ci-gitlab "$dir"
+  # scripts/argocd-integrate.sh puts a copy of the token there.
+  if $KUBECTL -n "$ARGOCD_NS" get secret gitlab-creds-https >/dev/null 2>&1; then
+    printf '{"data":{"password":"%s"}}' "$(base64 <"$dir/token" | tr -d '\n')" >"$GL_TMP/argocd-creds.json"
+    $KUBECTL -n "$ARGOCD_NS" patch secret gitlab-creds-https --patch-file "$GL_TMP/argocd-creds.json"
+  fi
 }
 
 # Order: root's legacy 'krci' SSH key can equal the reused ci-gitlab key; remove it before krci-ci gets it.
