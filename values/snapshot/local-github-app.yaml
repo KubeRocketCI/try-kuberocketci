@@ -1,0 +1,8 @@
+# Opt-in overlay for a cluster with hand-made GitHub App test GitServers:
+#   SNAPSHOT=true SNAP_OVERLAY=values/snapshot/local-github-app.yaml make krci
+# A later upgrade without it removes these names from the interceptor and reporter Roles.
+
+# Secrets of GitServers that edp-tekton.gitServers does not declare. `ci-github` is
+# covered by the `github` entry of global.gitProviders.
+extraGitServerSecretNames:
+  - gha-test-gitlab-https

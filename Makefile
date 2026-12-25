@@ -127,6 +127,8 @@ VALUES             ?= values/edp-install.yaml
 # cluster, `make down` to switch. Latest snapshot (--devel) unless
 # SNAP_VERSION_<chart>=x.y.z-SNAPSHOT.n is set.
 SNAPSHOT             ?= false
+# Extra values file for every per-chart snapshot release, applied last.
+SNAP_OVERLAY         ?=
 SNAP_HELM_REPO_NAME  ?= epamedp-snapshot
 SNAP_HELM_REPO_URL   ?= https://epam.github.io/edp-helm-charts/snapshot
 # Install order: CRD-owning operators first (codebase-operator: GitServer, QuickLink,
@@ -281,6 +283,7 @@ snapshot-%: repo-snapshot
 	  $(if $(SNAP_VERSION_$*),--version $(SNAP_VERSION_$*),--devel) \
 	  -n $(NS) --create-namespace \
 	  -f values/snapshot/global.yaml -f values/snapshot/$*.yaml \
+	  $(if $(SNAP_OVERLAY),-f $(SNAP_OVERLAY)) \
 	  --force-conflicts --wait --timeout 900s
 
 .PHONY: krci-dry-run

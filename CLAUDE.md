@@ -38,7 +38,10 @@ There is no app build/lint/unit-test step — this repo *orchestrates a cluster*
   brings up only the prerequisites (cluster → ingress → cert-manager → Tekton → Argo CD).
   `SNAPSHOT=true make testbed` installs KRCI from the snapshot helm repo instead, one
   release per chart (from scratch only — `make down` to switch modes; values in
-  `values/snapshot/`; re-roll one chart with `make snapshot-<chart>`).
+  `values/snapshot/`; re-roll one chart with `make snapshot-<chart>`). Snapshot values enable
+  the `github` provider; no GitHub App or Secret is needed to install.
+  `SNAP_OVERLAY=values/snapshot/local-github-app.yaml`: RBAC for the hand-made GitServer
+  Secrets of a GitHub App test cluster; pass it on every upgrade of that cluster.
 - **Rebuild one piece:** any capability target (`make sonar`, `make argocd`,
   `make prometheus`, `make gitlab-up`, …) re-runs in isolation without touching the rest.
 - **Inspect:** `make status` (cluster + tool URLs + Portal `.env` values) ·

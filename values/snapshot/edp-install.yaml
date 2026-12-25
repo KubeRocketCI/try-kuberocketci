@@ -22,12 +22,14 @@ krci-portal:
 gitfusion:
   enabled: false
 
-# Keep in sync with the global block in values/edp-install.yaml and global.yaml.
+# Keep in sync with the global block in values/edp-install.yaml and global.yaml
+# (gitProviders: `github` is snapshot-only).
 global:
   platform: "kubernetes"
   dnsWildCard: "127.0.0.1.nip.io"
   gitProviders:
     - gitlab
+    - github
   dockerRegistry:
     type: "harbor"
     url: "gitlab.127.0.0.1.nip.io:5050"
