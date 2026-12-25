@@ -30,8 +30,7 @@ Login in the web UI does not work: `AUTH_TYPE=OAUTH` with placeholder Keycloak v
 
 The default platform values list no `gerrit` in `global.gitProviders`. The overlay
 `values/snapshot/local-gerrit.yaml` adds the Gerrit triggers, pipelines and the GitServer
-`gerrit`, and moves the GitServer `gitlab` from SSH to HTTPS (`secretRef`). It needs an
-edp-tekton chart with the Task `gerrit-set-review`.
+`gerrit`. It needs an edp-tekton chart with the Task `gerrit-set-review`.
 
 ```bash
 make gerrit-pipelines

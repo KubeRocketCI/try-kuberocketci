@@ -192,7 +192,10 @@ GitLab users (`make gitlab-users`, run by `make gitlab-up`):
 | User      | Display name  | Role                 | Credentials                                                    |
 |-----------|---------------|----------------------|----------------------------------------------------------------|
 | `root`    | Administrator | instance admin       | password above (UI login)                                      |
-| `krci-ci` | KRCI CI/CD    | Maintainer on `krci` | token + SSH key in secret `krci/ci-gitlab`; no password login  |
+| `krci-ci` | KRCI CI/CD    | Maintainer on `krci` | token in secret `krci/ci-gitlab`; no password login            |
+
+Snapshot mode connects GitLab over HTTPS with this token (`GitServer` with `secretRef`).
+The SSH key in `krci/ci-gitlab` is only for release mode and for a rollback to SSH.
 
 The optional `make substrate` installs Agent Substrate from its release images (re-run after a
 Docker restart); `make substrate-integrate` then adds `krci-agent` (**KRCI Agent**, Developer on
@@ -482,7 +485,7 @@ scripts/gitlab-users.sh                 # GitLab users: Administrator profile, k
 scripts/lib/gitlab.sh                   # GitLab helpers: gl_rails, onboard_gitlab_user, apply_secret
 scripts/lib/substrate.sh                # Agent Substrate helpers: ate_run, ate_policy_grant (atespace or global access policy)
 scripts/gitlab-rails/*.rb               # gitlab-rails runner scripts (users, group, deploy tokens, runner)
-scripts/gitlab-integrate.sh             # (post-krci) SSH known-hosts pin + CA trust + task patch + GitOps repo
+scripts/gitlab-integrate.sh             # (post-krci) SSH known-hosts pin (used by an SSH GitServer only) + CA trust + task patch + GitOps repo
 scripts/gitlab-set-status.py            # corrected gitlab-set-status task script
 scripts/argocd-integrate.sh             # (post-krci) repo creds + known-hosts + ci-argocd + deploy patch
 scripts/sonar-integrate.sh              # (post-krci) mint token + ci-sonarqube secret
