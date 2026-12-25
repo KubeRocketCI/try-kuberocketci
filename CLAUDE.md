@@ -50,6 +50,7 @@ There is no app build/lint/unit-test step — this repo *orchestrates a cluster*
 - **Issue agent:** `make agent-e2e` (after `make substrate-integrate` and `make substrate-hook`).
   `kubectl-ate` is `.cache/substrate/<SUBSTRATE_VERSION>/bin/kubectl-ate`; flags go after the plugin
   name: `kubectl ate --context kind-krci get actors -a krci-agents`.
+- **Gerrit (optional):** `make gerrit-up GERRIT_OPERATOR_IMAGE=<repo>:<tag>` → `make gerrit-check`; see [docs/gerrit.md](docs/gerrit.md).
 - **Validate (these are the "tests"):** the `make e2e*` targets under [CI paths](#ci-paths).
   Each target just runs its `scripts/*.sh`, so `bash scripts/e2e.sh` (etc.) works directly
   for one path. Full from-zero: `make down && make testbed && make e2e`.

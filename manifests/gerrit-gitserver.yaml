@@ -1,0 +1,12 @@
+# The name `gerrit` gives the EventListener service el-edp-gerrit, the webhook target of Gerrit.
+apiVersion: v2.edp.epam.com/v1
+kind: GitServer
+metadata:
+  name: gerrit
+  namespace: krci
+spec:
+  gitProvider: gerrit
+  gitHost: gerrit-krci.127.0.0.1.nip.io
+  httpsPort: 443
+  secretRef:
+    name: ci-gerrit

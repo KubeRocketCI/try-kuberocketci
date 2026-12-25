@@ -278,6 +278,8 @@ make testbed          # the full platform, in the order shown above
 make defectdojo            # DefectDojo (chart 1.9.70 = 3.5.200) with the chart's bundled PostgreSQL + Valkey, + Trivy Operator (0.37.0)
 make defectdojo-integrate  # admin API token -> ci-defectdojo, Portal DEFECTDOJO_TOKEN, krci-security-operator secret + install the operator
 make defectdojo-down       # uninstall the operator, DefectDojo + Trivy Operator, delete their namespaces, the Trivy CRDs and the credentials above
+make gerrit-up GERRIT_OPERATOR_IMAGE=<repo>:<tag>   # Gerrit over HTTPS in ns krci, with an Argo CD repo credential (snapshot testbed; docs/gerrit.md)
+make gerrit-check          # DNS, CA trust and CI credential: operator pod, TaskRun, Argo CD
 
 make status           # cluster + KRCI + capabilities overview + values for the Portal .env
 make token            # 24h cluster-admin bearer token (Portal login)
