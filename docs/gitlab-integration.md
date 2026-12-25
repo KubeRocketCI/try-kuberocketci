@@ -121,10 +121,14 @@ separate Harbor/Nexus:
 
 ## Status reporting fix
 
-The stock `gitlab-set-status` task mis-parsed the `ssh://…:32222/…` git URL (host
-became `ssh`) and verified TLS against the self-signed cert, so
-`report-pipeline-start-to-gitlab` failed on every run. `scripts/gitlab-set-status.py`
-patches the task to extract the host from any URL form and skip TLS verification.
+edp-tekton < 0.31.0 (release mode): the stock `gitlab-set-status` task mis-parses the
+`ssh://…:32222/…` git URL (host `ssh`) and verifies TLS against the self-signed cert, so
+`report-pipeline-start-to-gitlab` fails. `scripts/gitlab-set-status.py` replaces the
+task script: it extracts the host from any URL form and skips TLS verification.
+
+edp-tekton >= 0.31.0 (snapshot mode): the stock script stays. The patch adds the
+`gitlab-ca` volume, its mount and `SSL_CERT_FILE`.
+
 The patch is re-applied by `gitlab-integrate` because Helm SSA resets the task on
 each `make krci` (see [architecture.md](architecture.md#the-tekton-task-patches-and-the-helm-ssa-race)).
 

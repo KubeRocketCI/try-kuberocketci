@@ -1,7 +1,8 @@
 #!/usr/libexec/platform-python
 # Body for the edp-tekton `gitlab-set-status` Task step (reports commit status to
 # GitLab). scripts/gitlab-integrate.sh patches the live Task's spec.steps[0].script
-# with this file. Upstream script plus two deviations for the self-hosted GitLab:
+# with this file when the Task script has no read_token (edp-tekton < 0.31.0).
+# Upstream script plus two deviations for the self-hosted GitLab:
 #   1. Host parsing: the stock task does urlparse("ssh://" + GITLAB_HOST_URL) and
 #      assumes the SCP form (git@host:group/repo.git). The GitServer uses a custom SSH
 #      port, so KRCI passes a full ssh://git@host:32222/group/repo.git URL, which parses

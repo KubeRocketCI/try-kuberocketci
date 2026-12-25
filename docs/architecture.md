@@ -187,11 +187,10 @@ This avoids standing up a separate registry (Harbor/Nexus) just for local testin
 Two stock Tekton tasks need local-only fixes, applied by the `*-integrate` steps
 **after** `make krci`:
 
-- **`gitlab-set-status`** — the stock task mis-parsed our `ssh://…:32222/…` git URL
-  (it posted status to host `ssh`) and verified TLS against the self-signed cert,
-  aborting every run at `report-pipeline-start-to-gitlab`.
-  `scripts/gitlab-set-status.py` extracts the host from any URL form and skips TLS
-  verification.
+- **`gitlab-set-status`** — edp-tekton < 0.31.0: the stock script posts status to host
+  `ssh` for our `ssh://…:32222/…` git URL and rejects the self-signed cert;
+  `scripts/gitlab-set-status.py` replaces it (any URL form, no TLS verification).
+  edp-tekton >= 0.31.0: the stock script stays; the patch adds the GitLab CA.
 - **`deploy-applicationset-cli`** — the `argocd` CLI defaults to TLS, but our server
   runs plaintext; the patch adds `--plaintext` to `ARGOCD_OPTS`.
 
