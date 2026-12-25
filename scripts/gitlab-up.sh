@@ -31,6 +31,7 @@ KUBECTL="kubectl --context $CTX"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 . "$HERE/scripts/lib/gitlab.sh"
 . "$HERE/scripts/lib/coredns.sh"
+. "$HERE/scripts/lib/ca.sh"
 
 # ensure_trusted_certs: sync /etc/gitlab-trusted-certs-src (ConfigMap mount) into /etc/gitlab/trusted-certs
 # and run gitlab-ctl reconfigure when the set changed. Files the sync copied are listed in
@@ -229,13 +230,11 @@ else
   echo "    (warn) could not configure node containerd (node '$NODE' or ClusterIP missing); image pulls of deployed apps may fail"
 fi
 
-echo "==> Publishing the GitLab CA: secret custom-ca-certificates (kaniko) + cm gitlab-ca (operator)"
-# Same self-signed cert, consumed two ways post-krci: kaniko trusts the registry via
-# secret custom-ca-certificates (key ca.crt; edp-tekton.kaniko.customCert=true), and
-# scripts/gitlab-integrate.sh mounts cm gitlab-ca into the codebase-operator.
+echo "==> Publishing the CA: secret custom-ca-certificates (bundle) + cm gitlab-ca (GitLab only)"
+# secret custom-ca-certificates (key ca.crt): kaniko (edp-tekton.kaniko.customCert=true) and
+# the Git tasks. cm gitlab-ca: mounted by scripts/gitlab-integrate.sh and the chart values.
+publish_custom_ca
 $KUBECTL -n $GL_NS get secret gitlab-tls -o jsonpath='{.data.tls\.crt}' | base64 -d > /tmp/gitlab-ca.crt
-$KUBECTL -n "$NS" create secret generic custom-ca-certificates --from-file=ca.crt=/tmp/gitlab-ca.crt \
-  --dry-run=client -o yaml | $KUBECTL apply -f -
 $KUBECTL -n "$NS" create configmap gitlab-ca --from-file=gitlab-ca.crt=/tmp/gitlab-ca.crt \
   --dry-run=client -o yaml | $KUBECTL apply -f -
 rm -f /tmp/gitlab-ca.crt

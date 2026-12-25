@@ -103,6 +103,12 @@ TRIVY_OPERATOR_NS  ?= trivy-system
 SECURITY_OPERATOR_VERSION ?= 0.4.0
 SECURITY_OPERATOR_CHART ?=
 SECURITY_OPERATOR_IMAGE ?=
+# Gerrit + gerrit-operator (`make gerrit-up`, snapshot repo). Unreleased build, both empty by
+# default: GERRIT_OPERATOR_CHART = local chart (directory or .tgz), GERRIT_OPERATOR_IMAGE =
+# <repo>:<tag> loaded into kind.
+GERRIT_OPERATOR_VERSION ?= 2.28.0-SNAPSHOT.2
+GERRIT_OPERATOR_CHART ?=
+GERRIT_OPERATOR_IMAGE ?=
 # Images `preload` pulls into the host docker cache (survives `make down`) and loads into
 # the node, whose containerd cache dies with the cluster (GitLab CE is ~3GB). Parsed from
 # the manifest: the image pin lives in one place.
@@ -570,6 +576,17 @@ envoy: ## Install Envoy Gateway (Gateway API + Envoy CRDs + controller + 'eg' Ga
 	$(KUBECTL) apply -f manifests/envoy-gatewayclass.yaml
 	$(KUBECTL) wait --for=condition=Accepted gatewayclass/eg --timeout=120s
 	$(KUBECTL) apply -f manifests/envoy-metrics-podmonitor.yaml
+
+# ---- Gerrit (optional) -------------------------------------------------------
+.PHONY: gerrit-up
+gerrit-up: ## (post-krci, optional) Gerrit $(GERRIT_OPERATOR_VERSION) over HTTPS in ns krci: certificate, DNS, CA bundle, GitServer, Argo CD repo-creds
+	CTX='$(CTX)' ARGOCD_NS='$(ARGOCD_NS)' GERRIT_OPERATOR_VERSION='$(GERRIT_OPERATOR_VERSION)' \
+	  GERRIT_OPERATOR_CHART='$(GERRIT_OPERATOR_CHART)' GERRIT_OPERATOR_IMAGE='$(GERRIT_OPERATOR_IMAGE)' \
+	  bash scripts/gerrit-up.sh
+
+.PHONY: gerrit-check
+gerrit-check: ## (after gerrit-up) Git over HTTPS from an operator pod and a TaskRun + Argo CD repository connection
+	CTX='$(CTX)' ARGOCD_NS='$(ARGOCD_NS)' bash scripts/gerrit-check.sh
 
 # ---- lifecycle --------------------------------------------------------------
 .PHONY: up
