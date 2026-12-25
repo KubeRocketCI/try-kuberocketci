@@ -111,28 +111,39 @@ and everything downstream (`*-integrate`, `status`, `e2e`) is mode-agnostic. One
 standalone-chart default differs from the umbrella and is corrected in values:
 `cd-pipeline-operator.secretManager` (umbrella sets `own`; needed for the `regcred`
 copy into Stage namespaces). The snapshot `codebase-operator` (≥2.35)
-also enforces SSH host-key verification, handled dynamically in `gitlab-integrate`
-(see below). Modes are chosen **per cluster**: `make down` first to switch.
+also enforces SSH host-key verification, handled dynamically in `gitlab-integrate`.
+It applies to an SSH `GitServer` only: the snapshot GitLab `GitServer` uses HTTPS.
+Modes are chosen **per cluster**: `make down` first to switch.
 
 ## Declarative GitServer
 
 The `GitServer`, its EventListener, and Ingress are rendered by the edp-tekton chart
-from `edp-tekton.gitServers` in `values/edp-install.yaml` — not applied imperatively.
+from `gitServers` values — not applied imperatively:
+
+| Mode | Values | GitLab access |
+|---|---|---|
+| Snapshot | `gitServers` in `values/snapshot/edp-tekton.yaml` | HTTPS: `secretRef`, token |
+| Release (3.17) | `edp-tekton.gitServers` in `values/edp-install.yaml` | SSH: `nameSshKeySecret`; the 3.17 CRD requires the SSH fields |
+
+HTTPS is the GitLab default of 3.18. The SSH key in `ci-gitlab` is only for release
+mode and for a rollback to SSH (see
+[gitlab-integration.md](gitlab-integration.md#how-the-integration-is-wired)).
 The rest of the GitLab wiring is split between Helm values and a little bash, by what
 each can own:
 
 | Concern | How it's handled |
 |---|---|
-| `GitServer` / EventListener / Ingress | chart-rendered from `edp-tekton.gitServers` |
+| `GitServer` / EventListener / Ingress | chart-rendered from `gitServers` values |
 | dockerRegistry config, kaniko custom-CA flag | Helm values |
 | Git creds secrets (`ci-gitlab`, `kaniko-docker-config`, `custom-ca-certificates`) | bash, **pre-KRCI** — they carry GitLab-minted creds, so they can't be chart-owned |
-| operator CA-trust mount | bash patch (no chart hook for the operator's volumes) |
+| operator CA trust | snapshot: chart value `caCerts`; both modes: bash patch |
 | `gitlab-set-status` task fix | bash patch (upstream task body) |
 | CoreDNS rewrites, `krci-gitops` codebase | bash |
 
 Because the `ci-gitlab` secret is created **before** the chart renders the GitServer
-(in `gitlab-up`, pre-KRCI), the operator's SSH connection check passes on first
-reconcile and `gitserver.status.connected` flips to `true` shortly after install.
+(in `gitlab-up`, pre-KRCI), the operator's connection check (snapshot: HTTPS API;
+release: SSH) passes on first reconcile and `gitserver.status.connected` flips to
+`true` shortly after install.
 
 ## Split-horizon DNS
 
@@ -157,9 +168,11 @@ CRD exposes `httpsPort`, never plain HTTP). So GitLab must serve TLS — it does
 a self-signed cert (`secret/gitlab-tls`). That self-signed CA must then be trusted
 in three distinct places, each with its own mechanism:
 
-1. **codebase-operator** — a **bash patch** adds the CA volume/mount (the chart has
-   no hook for the operator's pod volumes). `skipWebhookSSLVerification` covers only
-   *webhooks*, not the API client, so the mount is mandatory.
+1. **codebase-operator** — snapshot mode: chart value `caCerts`
+   (`values/snapshot/codebase-operator.yaml`, secret `custom-ca-certificates`).
+   `gitlab-integrate` also adds the `gitlab-ca` mount with a **bash patch**, in both
+   modes. `skipWebhookSSLVerification` covers only *webhooks*, not the API client,
+   so the CA is mandatory.
 2. **gitfusion** (the Portal's git-discovery API) — **declarative** CA volume in
    `values/edp-install.yaml` (applied at install time, no patch needed).
 3. **kind node containerd** — `hosts.toml` with `skip_verify` for registry pulls.
@@ -187,7 +200,7 @@ This avoids standing up a separate registry (Harbor/Nexus) just for local testin
 Two stock Tekton tasks need local-only fixes, applied by the `*-integrate` steps
 **after** `make krci`:
 
-- **`gitlab-set-status`** — edp-tekton < 0.31.0: the stock script posts status to host
+- **`gitlab-set-status`** — edp-tekton < 0.31.0 (release mode): the stock script posts status to host
   `ssh` for our `ssh://…:32222/…` git URL and rejects the self-signed cert;
   `scripts/gitlab-set-status.py` replaces it (any URL form, no TLS verification).
   edp-tekton >= 0.31.0: the stock script stays; the patch adds the GitLab CA.

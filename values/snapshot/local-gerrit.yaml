@@ -7,14 +7,6 @@ global:
     - gerrit
 
 gitServers:
-  # HTTPS with the token of ci-gitlab. secretRef and nameSshKeySecret are mutually exclusive:
-  # null removes the SSH values of values/snapshot/edp-tekton.yaml.
-  gitlab:
-    secretRef:
-      name: ci-gitlab
-    nameSshKeySecret: null
-    gitUser: null
-    sshPort: null
   # Takes over the GitServer, EventListener and Ingress that `make gerrit-up` makes.
   gerrit:
     gitProvider: gerrit

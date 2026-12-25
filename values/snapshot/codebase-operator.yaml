@@ -1,3 +1,7 @@
-# codebase-operator as a standalone snapshot release. Chart defaults suffice
-# locally; the gitlab-ca trust and GitLab SSH host keys are wired post-install
-# by scripts/gitlab-integrate.sh.
+# codebase-operator as a standalone snapshot release. The gitlab-ca mount and the
+# GitLab SSH host keys are wired post-install by scripts/gitlab-integrate.sh.
+
+# The HTTPS GitServer `gitlab` connects only when the operator trusts the GitLab CA.
+# Secret custom-ca-certificates is made by scripts/gitlab-up.sh before this release.
+caCerts:
+  enabled: true
