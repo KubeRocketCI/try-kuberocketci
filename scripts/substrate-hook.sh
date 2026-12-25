@@ -4,7 +4,8 @@
 # the cluster:
 #   * project: Codebase krci/test-go-app (.spec.gitUrlPath);
 #   * GitLab: GitServer krci/gitlab (.spec.gitHost, .spec.httpsPort), Maintainer token in its secret
-#     (.spec.nameSshKeySecret, key token), CA in configmap krci/gitlab-ca;
+#     (.spec.secretRef.name or .spec.nameSshKeySecret, the CRD accepts one of them; key token), CA in
+#     configmap krci/gitlab-ca;
 #   * hook URL: https://<host of Ingress krci-agents/krci-agent-dispatcher>/hook; token: key
 #     hook-token of the dispatcher credentials, secret krci-agents/krci-agent-dispatcher.
 # The hook with that exact URL is created or updated: issue and note events only, SSL verification on.
@@ -55,7 +56,7 @@ PROJECT="${PROJECT#/}"
 GIT_SERVER="$(jget -n "$NS" get codebase "$CODEBASE" -o jsonpath='{.spec.gitServer}')"
 GL_HOST="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.gitHost}')"
 GL_PORT="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.httpsPort}')"
-GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.nameSshKeySecret}')"
+GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.secretRef.name}{.spec.nameSshKeySecret}')"
 [ -n "$PROJECT" ] && [ -n "$GL_HOST" ] && [ -n "$GL_SECRET" ] || fail "GitServer $NS/$GIT_SERVER incomplete: run make e2e first"
 GL_PORT="${GL_PORT:-443}"
 jget -n "$NS" get configmap gitlab-ca -o jsonpath='{.data.gitlab-ca\.crt}' >"$TMP/gitlab-ca.crt"
