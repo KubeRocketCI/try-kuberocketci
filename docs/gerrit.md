@@ -26,5 +26,26 @@ make gerrit-check
 Login in the web UI does not work: `AUTH_TYPE=OAUTH` with placeholder Keycloak values
 (`values/gerrit.yaml`). Git and REST work with the CI user.
 
-The platform chart values list no `gerrit` in `global.gitProviders`: no Gerrit triggers or
-pipelines are installed.
+## Pipelines
+
+The default platform values list no `gerrit` in `global.gitProviders`. The overlay
+`values/snapshot/local-gerrit.yaml` adds the Gerrit triggers, pipelines and the GitServer
+`gerrit`, and moves the GitServer `gitlab` from SSH to HTTPS (`secretRef`). It needs an
+edp-tekton chart with the Task `gerrit-set-review`.
+
+```bash
+make gerrit-pipelines
+make gerrit-pipelines SNAP_OVERLAY=values/snapshot/local-github-app.yaml   # GitHub App test cluster
+```
+
+- The Helm release takes over the GitServer `gerrit`, the EventListener `edp-gerrit` and its
+  Ingress from `gerrit-up`. Run the target again after each `gerrit-up`.
+- The upgrade resets the patched Tasks. The target runs `gitlab-integrate` and
+  `argocd-integrate` after it.
+- An upgrade of edp-tekton without the overlay deletes the GitServer `gerrit`: run
+  `make gerrit-up` again.
+- GitLab over HTTPS: new Argo CD deploys need repo-creds for `https://gitlab.127.0.0.1.nip.io/`
+  and the GitLab certificate in `argocd-tls-certs-cm`. `argocd-integrate` registers SSH
+  repo-creds only.
+- Images go to the GitLab registry: create the GitLab project `krci/<codebase>` before the first
+  build of a Gerrit codebase. Without it the push fails with `UNAUTHORIZED`.

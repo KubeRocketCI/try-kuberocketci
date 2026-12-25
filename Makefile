@@ -133,8 +133,9 @@ VALUES             ?= values/edp-install.yaml
 # cluster, `make down` to switch. Latest snapshot (--devel) unless
 # SNAP_VERSION_<chart>=x.y.z-SNAPSHOT.n is set.
 SNAPSHOT             ?= false
-# Extra values file for every per-chart snapshot release, applied last.
+# Extra values files (space-separated) for every per-chart snapshot release, applied last.
 SNAP_OVERLAY         ?=
+SNAP_HELM_ARGS       ?=
 SNAP_HELM_REPO_NAME  ?= epamedp-snapshot
 SNAP_HELM_REPO_URL   ?= https://epam.github.io/edp-helm-charts/snapshot
 # Install order: CRD-owning operators first (codebase-operator: GitServer, QuickLink,
@@ -289,8 +290,8 @@ snapshot-%: repo-snapshot
 	  $(if $(SNAP_VERSION_$*),--version $(SNAP_VERSION_$*),--devel) \
 	  -n $(NS) --create-namespace \
 	  -f values/snapshot/global.yaml -f values/snapshot/$*.yaml \
-	  $(if $(SNAP_OVERLAY),-f $(SNAP_OVERLAY)) \
-	  --force-conflicts --wait --timeout 900s
+	  $(addprefix -f ,$(SNAP_OVERLAY)) \
+	  --force-conflicts $(SNAP_HELM_ARGS) --wait --timeout 900s
 
 .PHONY: krci-dry-run
 krci-dry-run: repo ## Render the chart (no install) to reveal required values
@@ -587,6 +588,15 @@ gerrit-up: ## (post-krci, optional) Gerrit $(GERRIT_OPERATOR_VERSION) over HTTPS
 .PHONY: gerrit-check
 gerrit-check: ## (after gerrit-up) Git over HTTPS from an operator pod and a TaskRun + Argo CD repository connection
 	CTX='$(CTX)' ARGOCD_NS='$(ARGOCD_NS)' bash scripts/gerrit-check.sh
+
+# --take-ownership: gerrit-up makes the GitServer, EventListener and Ingress outside Helm.
+.PHONY: gerrit-pipelines
+gerrit-pipelines: ## (after gerrit-up, snapshot testbed) edp-tekton with the Gerrit pipelines; pass the SNAP_OVERLAY of the cluster
+	@$(HELM) status edp-tekton -n $(NS) >/dev/null || { echo "!! gerrit-pipelines needs a SNAPSHOT=true testbed" >&2; exit 1; }
+	$(MAKE) snapshot-edp-tekton SNAP_HELM_ARGS=--take-ownership \
+	  SNAP_OVERLAY='$(SNAP_OVERLAY) values/snapshot/local-gerrit.yaml'
+	$(MAKE) gitlab-integrate
+	$(MAKE) argocd-integrate
 
 # ---- lifecycle --------------------------------------------------------------
 .PHONY: up

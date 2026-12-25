@@ -60,7 +60,7 @@ GIT_SERVER="$(jget -n "$NS" get codebase "$CODEBASE" -o jsonpath='{.spec.gitServ
 GL_HOST="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.gitHost}')"
 GL_PORT="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.httpsPort}')"
 GL_PORT="${GL_PORT:-443}"
-GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.nameSshKeySecret}')"
+GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.secretRef.name}{.spec.nameSshKeySecret}')"
 GL_TOKEN="$(jget -n "$NS" get secret "$GL_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
 [ -n "$PROJECT" ] && [ -n "$GL_HOST" ] && [ -n "$GL_TOKEN" ] || fail "GitServer $NS/$GIT_SERVER incomplete"
 jget -n "$NS" get configmap gitlab-ca -o jsonpath='{.data.gitlab-ca\.crt}' >"$TMP/gitlab-ca.crt"
