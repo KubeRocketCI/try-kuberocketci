@@ -23,8 +23,17 @@ prometheus:
     # KRCI components).
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
-    # Ephemeral: no PVC.
-    retention: 7d
+    # Ephemeral: no PVC. Disk budget of the data volume: 512 MiB.
+    # retentionSize counts blocks, WAL and head chunks, but deletes only blocks. The rest of the
+    # budget is for the block that compaction writes before the deletion.
+    retentionSize: 430MB
+    # Block duration limit = retention/10, read at process start: 1d keeps 2h blocks.
+    retention: 1d
+    # The WAL is deleted in whole segments. With the default of 128MB it fills retentionSize, and
+    # Prometheus deletes each new block at once. Permitted: 10MB to 256MB.
+    additionalArgs:
+      - name: storage.tsdb.wal-segment-size
+        value: 16MB
     resources: {}
 
 grafana:
@@ -43,6 +52,16 @@ grafana:
 
 alertmanager:
   enabled: false
+
+# About half of all series. Without them, the API server latency and SLO rules and dashboard
+# panels have no data.
+kubeApiServer:
+  serviceMonitor:
+    metricRelabelings:
+      - action: drop
+        regex: (apiserver|etcd)_.+_bucket
+        sourceLabels:
+          - __name__
 
 # kube-state-metrics: emit the app.kubernetes.io/instance pod label as
 # `kube_pod_labels{label_app_kubernetes_io_instance="…"}`. The Portal Monitoring tab
