@@ -489,7 +489,7 @@ scripts/lib/gitlab.sh                   # GitLab helpers: gl_rails, onboard_gitl
 scripts/lib/substrate.sh                # Agent Substrate helpers: ate_run, ate_policy_grant (atespace or global access policy)
 scripts/gitlab-rails/*.rb               # gitlab-rails runner scripts (users, group, deploy tokens, runner)
 scripts/gitlab-integrate.sh             # (post-krci) SSH known-hosts pin (used by an SSH GitServer only) + build task patches + GitOps repo
-scripts/argocd-integrate.sh             # (post-krci) repo creds + known-hosts + ci-argocd + deploy patch
+scripts/argocd-integrate.sh             # (post-krci) repo creds + CA + ci-argocd + deploy patch
 scripts/sonar-integrate.sh              # (post-krci) mint token + ci-sonarqube secret
 scripts/defectdojo-integrate.sh         # (optional) admin API token -> ci-defectdojo, Portal DEFECTDOJO_TOKEN, krci-security-operator secret + release; --remove for defectdojo-down
 scripts/substrate.sh                    # (optional) Agent Substrate: release images + kubectl-ate (.cache/substrate/)

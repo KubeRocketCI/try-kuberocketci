@@ -49,8 +49,8 @@ The load-bearing details:
   `username`, and **`secretString`** — the latter is the webhook `X-Gitlab-Token`
   the ClusterInterceptor validates. The operator sets the same value as the webhook
   token in GitLab. There is **no** per-EventListener secret. The SSH key `id_rsa`
-  is only for release mode and for a rollback to SSH. `argocd-integrate` copies it
-  into the Argo CD SSH repo-creds in both modes and fails without it.
+  is only for release mode and for a rollback to SSH (see
+  [Argo CD SSH credential](#argo-cd-ssh-credential)).
 
 - **A dedicated CI/CD user, not root.** `ci-gitlab` belongs to user `krci-ci`
   (**KRCI CI/CD**) with the Git Server prerequisites: Maintainer on group `krci`
@@ -79,6 +79,28 @@ The load-bearing details:
 - **Trigger events.** The operator's webhook fires on **merge_request + note**
   events (`push_events: false`). So the trigger is opening/updating/merging an MR,
   not a bare push.
+
+### Argo CD SSH credential
+
+`argocd-integrate` adds or removes the SSH repo-creds `argocd/gitlab-creds` and the GitLab
+host key, by the `GitServer` `gitlab`:
+
+| `GitServer` `gitlab` | SSH repo-creds and host key |
+|---|---|
+| `nameSshKeySecret` (release mode, rollback to SSH) | added, from `ci-gitlab/id_rsa` |
+| `secretRef` | removed |
+
+The removal stops while an Application or ApplicationSet has an SSH URL of this GitLab: the script
+prints the names and fails. Rewrite an ApplicationSet when no deploy runs; its
+Applications follow:
+
+```bash
+kubectl --context kind-krci -n krci get applicationset <name> -o json |
+  jq '.spec |= walk(if type == "string" then gsub("ssh://git@gitlab.127.0.0.1.nip.io:32222/(?<p>[A-Za-z0-9_./-]+?)(\\.git)?(?![A-Za-z0-9_./-])"; "https://gitlab.127.0.0.1.nip.io/\(.p).git") else . end)' |
+  kubectl --context kind-krci replace -f -
+```
+
+For an Application without an ApplicationSet, edit its `repoURL`.
 
 ## The review / build split
 
