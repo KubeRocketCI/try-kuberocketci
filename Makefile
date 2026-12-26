@@ -312,8 +312,8 @@ ifeq ($(SNAPSHOT),true)
 	# GitServer CR.
 	$(MAKE) $(addprefix snapshot-,$(SNAPSHOT_CRD_CHARTS))
 endif
-	# --force-conflicts: Helm 4 SSA conflicts with the post-krci kubectl patches on
-	# gitlab-set-status / deploy-applicationset-cli; the *-integrate steps re-apply them.
+	# --force-conflicts: Helm 4 SSA conflicts with the post-krci kubectl patches on the build
+	# tasks and deploy-applicationset-cli; the *-integrate steps re-apply them.
 	$(HELM) upgrade --install edp $(HELM_REPO_NAME)/edp-install \
 	  $(EDP_VERSION_FLAG) -n $(NS) --create-namespace \
 	  -f $(VALUES) --force-conflicts --wait --timeout 900s
@@ -506,7 +506,7 @@ status: ## Show cluster + KubeRocketCI status (tool URLs grouped at the bottom)
 # ---- self-hosted git --------------------------------------------------------
 # GitLab is a platform dependency. gitlab-up runs before krci: the chart renders the
 # GitServer/EventListener from edp-tekton.gitServers and connects with the ci-gitlab secret.
-# gitlab-integrate runs after krci: operator CA, task patches, GitOps repo. `make testbed`
+# gitlab-integrate runs after krci: build task patches, GitOps repo. `make testbed`
 # chains them in order.
 .PHONY: preload
 preload: ## Load the GitLab image from the host docker cache into kind (skips the ~3GB pull)
@@ -528,7 +528,7 @@ gitlab-users: ## (pre-krci) Onboard the KRCI GitLab users: Administrator profile
 	bash scripts/gitlab-users.sh
 
 .PHONY: gitlab-integrate
-gitlab-integrate: ## (post-krci) operator CA trust + gitlab-set-status fix + GitOps repo
+gitlab-integrate: ## (post-krci) SSH known-hosts pin + package registry in the build tasks + GitOps repo
 	bash scripts/gitlab-integrate.sh
 
 .PHONY: e2e
@@ -607,7 +607,7 @@ up: preflight cluster metrics-server ingress cert-manager tekton argocd ## Platf
 #   up (cluster -> metrics-server -> ingress -> cert-manager -> tekton -> argocd) -> prometheus -> tekton-results -> sonar -> gitlab-up -> krci -> gitlab-integrate -> argocd-integrate -> sonar-integrate
 .PHONY: testbed
 testbed: up prometheus tekton-results sonar gitlab-up krci gitlab-integrate argocd-integrate sonar-integrate ## Full platform: deps first, KRCI (with gitServers/registry values) last
-	@echo "Full platform up. KRCI installed last; GitServer/EventListener rendered from values. Validate: make e2e"
+	@echo "Full platform up. KRCI installed last; GitServer/EventListener rendered from values. Validate: make e2e (SNAPSHOT=true testbed)"
 
 .PHONY: down
 down: ## Delete the kind cluster

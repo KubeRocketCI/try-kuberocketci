@@ -91,9 +91,12 @@ reproduce issues, or develop integrations against it.
 ## Quick start
 
 ```bash
-make testbed   # ~18-20 min: all dependencies, then KubeRocketCI installed LAST
-make e2e       # ~12 min: MR -> review -> merge -> build -> deploy; PASS = all green + app deployed
+SNAPSHOT=true make testbed   # ~18-20 min: all dependencies, then KubeRocketCI installed LAST
+make e2e                     # ~12 min: MR -> review -> merge -> build -> deploy; PASS = all green + app deployed
 ```
+
+`make e2e` and `make e2e-java` need a testbed made with `SNAPSHOT=true make testbed`. In release
+mode (3.17) the GitLab status task fails: see [CA trust](docs/gitlab-integration.md#ca-trust).
 
 `make testbed` builds in **dependency order** and installs KubeRocketCI **last** so
 the chart wires itself to what's already up:
@@ -116,7 +119,7 @@ make token     # mint a 24h Portal login token
 make down      # delete the kind cluster
 ```
 
-Full from-zero validation: `make down && make testbed && make e2e`.
+Full from-zero validation: `make down && SNAPSHOT=true make testbed && make e2e`.
 
 ## Architecture
 
@@ -142,7 +145,7 @@ component is **independently rebuildable** and debuggable. The *workloads*
 KubeRocketCI deploys still go through Argo CD. Read the design docs:
 
 - **[docs/architecture.md](docs/architecture.md)** — deps-first / KRCI-last,
-  baseline → integrate, split-horizon DNS, the three CA-trust injection points, the
+  baseline → integrate, split-horizon DNS, the CA secret, the
   task patches, and the CI → CD lifecycle.
 - **[docs/gitlab-integration.md](docs/gitlab-integration.md)** — the self-hosted
   GitLab webhook path in depth.
@@ -438,7 +441,7 @@ deliberate ways. Each is documented in full — with the rationale — in
 |----------------|-------------------------------------------------------------------------------------------------------------------------------------------|
 | Install method | `helm`/`kubectl`, not Argo CD GitOps, so each component is debuggable in isolation (versions still pinned to edp-cluster-add-ons)         |
 | Portal         | in-cluster subchart; OIDC disabled — ServiceAccount-token login only (`make token`)                                                       |
-| Tekton tasks   | `gitlab-set-status` and `deploy-applicationset-cli` patched for self-signed GitLab / plaintext Argo CD, re-applied after each `make krci` |
+| Tekton tasks   | the build tasks and `deploy-applicationset-cli` patched for the GitLab package registry / plaintext Argo CD, re-applied after each `make krci` |
 | Argo CD        | single instance (not HA), chart `10.9.2`, plus an apps-in-any-namespace RBAC addition the chart omits                                     |
 | SonarQube      | own minimal Postgres instead of the bundled DB / Crunchy PGO                                                                              |
 | DefectDojo     | optional; the chart's bundled PostgreSQL + Valkey instead of Crunchy PGO; no SSO / ESO; plain http, cookie flags off                      |
@@ -485,8 +488,7 @@ scripts/gitlab-users.sh                 # GitLab users: Administrator profile, k
 scripts/lib/gitlab.sh                   # GitLab helpers: gl_rails, onboard_gitlab_user, apply_secret
 scripts/lib/substrate.sh                # Agent Substrate helpers: ate_run, ate_policy_grant (atespace or global access policy)
 scripts/gitlab-rails/*.rb               # gitlab-rails runner scripts (users, group, deploy tokens, runner)
-scripts/gitlab-integrate.sh             # (post-krci) SSH known-hosts pin (used by an SSH GitServer only) + CA trust + task patch + GitOps repo
-scripts/gitlab-set-status.py            # corrected gitlab-set-status task script
+scripts/gitlab-integrate.sh             # (post-krci) SSH known-hosts pin (used by an SSH GitServer only) + build task patches + GitOps repo
 scripts/argocd-integrate.sh             # (post-krci) repo creds + known-hosts + ci-argocd + deploy patch
 scripts/sonar-integrate.sh              # (post-krci) mint token + ci-sonarqube secret
 scripts/defectdojo-integrate.sh         # (optional) admin API token -> ci-defectdojo, Portal DEFECTDOJO_TOKEN, krci-security-operator secret + release; --remove for defectdojo-down

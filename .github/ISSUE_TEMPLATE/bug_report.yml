@@ -42,7 +42,7 @@ body:
       description: The exact commands you ran.
       placeholder: |
         1. make down
-        2. make testbed
+        2. SNAPSHOT=true make testbed
         3. make e2e
       render: shell
     validations:

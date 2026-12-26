@@ -33,6 +33,8 @@ ARCH_TASKS="dockerbuild-verify container-build"
 DUP_TASKS="report-pipeline-start-to-gitlab gitlab-report-pipeline-status gitlab-set-failure-status"
 
 say(){ echo "==> $*"; }; info(){ echo "    $*"; }; fail(){ echo "E2E-JAVA: FAIL — $*"; exit 1; }
+[ -n "$($KUBECTL -n "$NS" get gitserver gitlab -o jsonpath='{.spec.secretRef.name}')" ] ||
+  fail "needs a testbed made with SNAPSHOT=true: docs/gitlab-integration.md#ca-trust"
 docker_note(){ cat <<'EOT'
     NOTE: the kaniko build step failed because the scaffolded Dockerfile base
     'eclipse-temurin:17-jre-alpine' is amd64-only (no arm64 build), so it cannot

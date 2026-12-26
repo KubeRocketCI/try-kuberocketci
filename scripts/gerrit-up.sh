@@ -72,20 +72,6 @@ $KUBECTL -n "$NS" wait --for=create secret/ci-gerrit --timeout=300s ||
 echo "==> CA bundle custom-ca-certificates (GitLab + Gerrit)"
 publish_custom_ca
 
-echo "==> Mounting the CA bundle into codebase-operator"
-# Volume and mount names of the chart value caCerts. The checksum restarts the operator on a
-# new bundle: Go reads the roots one time for each process.
-CA_SUM="$($KUBECTL -n "$NS" get secret custom-ca-certificates -o jsonpath='{.data.ca\.crt}' | shasum -a 256 | cut -d' ' -f1)"
-OP_CN="$($KUBECTL -n "$NS" get deploy codebase-operator -o jsonpath='{.spec.template.spec.containers[0].name}')"
-$KUBECTL -n "$NS" patch deploy codebase-operator --type strategic -p "{\"spec\":{\"template\":{
-  \"metadata\":{\"annotations\":{\"checksum/custom-ca\":\"${CA_SUM}\"}},
-  \"spec\":{
-    \"volumes\":[{\"name\":\"ca-certs\",\"secret\":{\"secretName\":\"custom-ca-certificates\"}}],
-    \"containers\":[{\"name\":\"${OP_CN}\",
-      \"env\":[{\"name\":\"SSL_CERT_DIR\",\"value\":\"/etc/ssl/certs:/etc/ssl/custom-certs\"}],
-      \"volumeMounts\":[{\"name\":\"ca-certs\",\"mountPath\":\"/etc/ssl/custom-certs\",\"readOnly\":true}]}]}}}}"
-$KUBECTL -n "$NS" rollout status deploy/codebase-operator --timeout=180s
-
 echo "==> GitServer gerrit"
 if REJECTED="$($KUBECTL apply --dry-run=server -f "$HERE/manifests/gerrit-gitserver.yaml" 2>&1)"; then
   $KUBECTL apply -f "$HERE/manifests/gerrit-gitserver.yaml"

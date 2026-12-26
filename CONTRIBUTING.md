@@ -44,7 +44,7 @@ KRCI-last** and **baseline → integrate** design before changing install order.
 3. **Validate locally.** The ground truth is a clean from-zero run:
 
    ```bash
-   make down && make testbed && make e2e
+   make down && SNAPSHOT=true make testbed && make e2e
    ```
 
    `make e2e` must end green (MR → review → merge → build → deploy). If your

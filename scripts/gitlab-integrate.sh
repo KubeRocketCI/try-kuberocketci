@@ -2,12 +2,8 @@
 # Post-KRCI GitLab integration. Requires `make krci` done first (codebase-operator, the
 # edp-tekton tasks, the chart-rendered GitServer/EventListener). Pairs with
 # scripts/gitlab-up.sh. Adds what the Helm chart cannot express:
-#   1. mount the GitLab CA into codebase-operator (the chart has no hook for its
-#      volumes; gitfusion gets the same CA declaratively via gitfusion.volumes in values),
-#   2. patch the upstream gitlab-set-status task (self-signed TLS; host parse on
-#      edp-tekton < 0.31.0),
-#   3. onboard the krci-gitops Codebase (the chart has no `codebases` values section),
-#   4. wire the GitLab Package Registry into the maven/python/npm/pnpm builds (settings
+#   1. onboard the krci-gitops Codebase (the chart has no `codebases` values section),
+#   2. wire the GitLab Package Registry into the maven/python/npm/pnpm builds (settings
 #      ConfigMaps + task patches; the Tasks are chart-owned, Helm SSA resets them, so
 #      they are re-applied here). See docs/registry-integration.md.
 # The GitServer/EventListener/Ingress come from edp-tekton.gitServers.
@@ -56,53 +52,6 @@ for _ in $(seq 1 60); do
 done
 echo "    gitserver/$GS_NAME connected=${conn:-<none>}"
 
-echo "==> Trusting the GitLab self-signed CA in codebase-operator (cm gitlab-ca from gitlab-up)"
-# The operator's GitLab REST client verifies TLS (skipWebhookSSLVerification covers
-# webhooks only); without the CA, project/webhook creation fails with x509 "unknown
-# authority". The CA is mounted into /etc/ssl/certs (Go scans that dir in addition to
-# the system bundle; public CAs keep working). Additive volume/mount: `make krci` keeps
-# it (helm 3-way merge).
-OP_CN="$($KUBECTL -n "$NS" get deploy codebase-operator -o jsonpath='{.spec.template.spec.containers[0].name}')"
-$KUBECTL -n "$NS" patch deploy codebase-operator --type strategic -p "{\"spec\":{\"template\":{\"spec\":{\"volumes\":[{\"name\":\"gitlab-ca\",\"configMap\":{\"name\":\"gitlab-ca\"}}],\"containers\":[{\"name\":\"${OP_CN}\",\"volumeMounts\":[{\"name\":\"gitlab-ca\",\"mountPath\":\"/etc/ssl/certs/gitlab-ca.crt\",\"subPath\":\"gitlab-ca.crt\",\"readOnly\":true}]}]}}}}"
-$KUBECTL -n "$NS" rollout status deploy/codebase-operator --timeout=120s
-
-echo "==> Fixing the gitlab-set-status task (self-signed TLS)"
-# A Task script with read_token (edp-tekton >= 0.31.0) takes the token from a file and
-# parses every git URL form: it needs only the CA. An older script parses the
-# ssh://…:32222/… URL to host "ssh" and verifies TLS against the self-signed cert:
-# it is replaced with scripts/gitlab-set-status.py.
-if $KUBECTL -n "$NS" get task gitlab-set-status >/dev/null 2>&1; then
-  PATCH="$($KUBECTL -n "$NS" get task gitlab-set-status -o json \
-    | SCRIPT_FILE="$HERE/scripts/gitlab-set-status.py" python3 -c '
-import json, os, sys
-spec = json.load(sys.stdin)["spec"]
-step = spec["steps"][0]
-ops = []
-def put(path, current, wanted):
-    if wanted != current:
-        ops.append({"op": "add", "path": path, "value": wanted})
-def with_entry(items, entry):
-    return [i for i in items or [] if i["name"] != entry["name"]] + [entry]
-if "def read_token" in step["script"]:
-    put("/spec/volumes", spec.get("volumes"), with_entry(spec.get("volumes"),
-        {"name": "gitlab-ca", "configMap": {"name": "gitlab-ca"}}))
-    put("/spec/steps/0/volumeMounts", step.get("volumeMounts"), with_entry(step.get("volumeMounts"),
-        {"name": "gitlab-ca", "mountPath": "/etc/gitlab-ca", "readOnly": True}))
-    put("/spec/steps/0/env", step.get("env"), with_entry(step.get("env"),
-        {"name": "SSL_CERT_FILE", "value": "/etc/gitlab-ca/gitlab-ca.crt"}))
-else:
-    with open(os.environ["SCRIPT_FILE"]) as f:
-        put("/spec/steps/0/script", step["script"], f.read())
-print(json.dumps(ops) if ops else "")')"
-  if [ -n "$PATCH" ]; then
-    $KUBECTL -n "$NS" patch task gitlab-set-status --type=json -p "$PATCH"
-  else
-    echo "    already patched"
-  fi
-else
-  echo "    (skip) gitlab-set-status task not found — run 'make krci' first"
-fi
-
 echo "==> Wiring the GitLab Package Registry into the build tasks"
 # One schema for every language: publish to the codebase's own GitLab project registry,
 # resolve from the krci group registry (a virtual aggregate over every project in the
@@ -139,10 +88,9 @@ patch_task edp-npm  "resolve -> groups/$NS (build task: CA)"
 patch_task edp-pnpm "resolve -> groups/$NS (build task: userconfig + CA)"
 
 echo "==> Onboarding the KubeRocketCI GitOps repository ($NS/krci-gitops)"
-# The codebase-operator restarts after the CA patch; its Codebase validating webhook
-# (vcodebase.kb.io) can lag the Deployment's Available condition by a few seconds, and
-# a bare apply then fails with "context deadline exceeded". A server-side dry-run
-# invokes the webhook; polled until it succeeds, then apply.
+# The Codebase validating webhook (vcodebase.kb.io) can lag the Available condition of the
+# codebase-operator Deployment by a few seconds, and a bare apply then fails with "context
+# deadline exceeded". A server-side dry-run invokes the webhook.
 for _ in $(seq 1 30); do
   $KUBECTL apply --dry-run=server -f "$HERE/manifests/krci-gitops.yaml" >/dev/null 2>&1 && break
   echo "    codebase webhook not serving yet; waiting..."
@@ -155,4 +103,4 @@ echo "==> gitlab-integrate done."
 echo "    GitServer : $GS_NAME  -> kubectl -n $NS get gitservers"
 echo "    Webhook   : EventListener edp-$GS_NAME (chart-managed), host el-$GS_NAME-$NS.<wildcard>"
 echo "    GitOps    : $NS/krci-gitops    Registry: gitlab.<wildcard>:5050 -> /$NS/<codebase>"
-echo "    Validate  : make e2e   (MR -> review -> merge -> build -> deploy demo/dev; PASS = all green)"
+echo "    Validate  : make e2e   (SNAPSHOT=true testbed; MR -> review -> merge -> build -> deploy demo/dev; PASS = all green)"
