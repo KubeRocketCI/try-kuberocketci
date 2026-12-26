@@ -33,6 +33,7 @@ ARCH_TASKS="dockerbuild-verify container-build"
 DUP_TASKS="report-pipeline-start-to-gitlab gitlab-report-pipeline-status gitlab-set-failure-status"
 
 say(){ echo "==> $*"; }; info(){ echo "    $*"; }; fail(){ echo "E2E-JAVA: FAIL — $*"; exit 1; }
+RESULTS="$(mktemp -d)"; trap 'rm -rf "$RESULTS"' EXIT
 [ -n "$($KUBECTL -n "$NS" get gitserver gitlab -o jsonpath='{.spec.secretRef.name}')" ] ||
   fail "needs a testbed made with SNAPSHOT=true: docs/gitlab-integration.md#ca-trust"
 docker_note(){ cat <<'EOT'
@@ -50,8 +51,16 @@ gl_api(){ local m="$1" p="$2" b="${3:-}"
   else $KUBECTL -n $GL_NS exec "$GLPOD" -- curl -sk -X "$m" -H "PRIVATE-TOKEN: $PAT" "https://localhost/api/v4/$p"; fi; }
 runs_for(){ $KUBECTL -n $NS get pipelinerun -l "$1" -o name 2>/dev/null | sort || true; }
 
-wait_done(){ local runs="$1" t="${2:-90}" pr r busy; for _ in $(seq 1 "$t"); do busy=0
-  for pr in $runs; do r="$($KUBECTL -n $NS get "$pr" -o jsonpath='{.status.conditions[0].status}' 2>/dev/null||true)"; { [ "$r" = Unknown ]||[ -z "$r" ]; } && busy=1; done
+# The result goes to $RESULTS at once: Tekton Results deletes a finished run
+# (-completed_run_grace_period).
+wait_done(){ local runs="$1" t="${2:-90}" pr name r busy; for _ in $(seq 1 "$t"); do busy=0
+  for pr in $runs; do name="${pr#*/}"; [ -s "$RESULTS/$name" ] && continue
+    r="$($KUBECTL -n $NS get "$pr" --ignore-not-found -o jsonpath='status={.status.conditions[0].status}' 2>/dev/null||echo unreachable)"
+    case "$r" in
+      status=True|status=False) classify "$name" >"$RESULTS/$name" || busy=1 ;;
+      "") echo "BAD:run-deleted" >"$RESULTS/$name" ;;
+      *) busy=1 ;;
+    esac; done
   [ "$busy" = 0 ] && return 0; sleep 8; done; return 1; }
 
 wait_new(){ local sel="$1" before="$2" t="${3:-30}" cur new; for _ in $(seq 1 "$t"); do
@@ -67,7 +76,8 @@ d=json.load(sys.stdin)
 f=sorted(it["metadata"]["labels"].get("tekton.dev/pipelineTask") for it in d["items"]
          if (it.get("status",{}).get("conditions") or [{}])[0].get("status")=="False")
 s=set(f)
-if not f: print("GREEN")
+if not d["items"]: print("BAD:no-taskruns")
+elif not f: print("GREEN")
 elif s<=dup: print("DUP:"+",".join(f))
 elif s<=(arch|dup): print("ARCH_DOCKER:"+",".join(f))
 else: print("BAD:"+",".join(f))'; }
@@ -75,7 +85,7 @@ else: print("BAD:"+",".join(f))'; }
 # Assert a run set: fail on any BAD; pass if >=1 run is GREEN/ARCH_DOCKER. $1=runs $2=label
 arch_seen=0
 assert_runs(){ local good=0 pr name cls
-  for pr in $1; do name="${pr#*/}"; cls="$(classify "$name")"; info "$name -> $cls"
+  for pr in $1; do name="${pr#*/}"; cls="$(cat "$RESULTS/$name")"; info "$name -> $cls"
     case "$cls" in
       GREEN) good=1 ;;
       ARCH_DOCKER:*) good=1; arch_seen=1 ;;
