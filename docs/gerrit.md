@@ -44,7 +44,6 @@ make gerrit-pipelines SNAP_OVERLAY=values/snapshot/local-github-app.yaml   # Git
 - An upgrade of edp-tekton without the overlay deletes the GitServer `gerrit`: run
   `make gerrit-up` again.
 - GitLab over HTTPS: new Argo CD deploys need repo-creds for `https://gitlab.127.0.0.1.nip.io/`
-  and the GitLab certificate in `argocd-tls-certs-cm`. `argocd-integrate` registers SSH
-  repo-creds only.
+  and the GitLab certificate in `argocd-tls-certs-cm`. `argocd-integrate` adds both.
 - Images go to the GitLab registry: create the GitLab project `krci/<codebase>` before the first
   build of a Gerrit codebase. Without it the push fails with `UNAUTHORIZED`.

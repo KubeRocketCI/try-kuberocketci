@@ -26,7 +26,7 @@ onboard_krci_ci() {
   local dir="$GL_TMP/ci-gitlab" key="$GL_TMP/ci-gitlab-key"
   echo "==> KRCI CI/CD (krci-ci): Maintainer on group $NS -> secret $NS/ci-gitlab"
   mkdir "$dir"
-  # Argo CD repo-creds hold a copy of id_rsa: reuse it when valid.
+  # In release mode, Argo CD repo-creds hold a copy of id_rsa: reuse it when valid.
   $KUBECTL -n "$NS" get secret ci-gitlab -o jsonpath='{.data.id_rsa}' 2>/dev/null | base64 -d >"$key" 2>/dev/null || true
   chmod 600 "$key"
   if [ -s "$key" ] && ssh-keygen -y -f "$key" >"$key.pub" 2>/dev/null; then
