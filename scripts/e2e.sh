@@ -37,6 +37,8 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 say()  { echo "==> $*"; }
 info() { echo "    $*"; }
 fail() { echo "E2E RESULT: FAIL — $*"; exit 1; }
+RESULTS="$(mktemp -d)"
+trap 'rm -rf "$RESULTS"' EXIT
 
 [ -n "$($KUBECTL -n "$NS" get gitserver gitlab -o jsonpath='{.spec.secretRef.name}')" ] ||
   fail "needs a testbed made with SNAPSHOT=true: docs/gitlab-integration.md#ca-trust"
@@ -69,7 +71,9 @@ for it in d['items']:
     conds=it.get('status',{}).get('conditions') or [{}]
     res[t]=conds[0].get('status')
 failed=sorted(t for t,s in res.items() if s=='False')
-if not failed:
+if not res:
+    print('BAD:no-taskruns')
+elif not failed:
     print('ALL_GREEN')
 elif all(f in ('report-pipeline-start-to-gitlab','gitlab-report-pipeline-status','gitlab-set-failure-status') for f in failed):
     print('DUP_REPORT_FAIL')
@@ -78,14 +82,21 @@ else:
 "
 }
 
-# Wait for every run in $1 (newline-separated 'pipelinerun/<name>') to finish.
+# Wait for every run in $1 (newline-separated 'pipelinerun/<name>') to finish. The result goes
+# to $RESULTS at once: Tekton Results deletes a finished run (-completed_run_grace_period).
 wait_runs_done() {
-  local runs="$1" tries="${2:-90}" pr r busy
+  local runs="$1" tries="${2:-90}" pr name r busy
   for _ in $(seq 1 "$tries"); do
     busy=0
     for pr in $runs; do
-      r="$($KUBECTL -n "$NS" get "$pr" -o jsonpath='{.status.conditions[0].status}' 2>/dev/null || true)"
-      { [ "$r" = "Unknown" ] || [ -z "$r" ]; } && busy=1
+      name="${pr#*/}"
+      [ -s "$RESULTS/$name" ] && continue
+      r="$($KUBECTL -n "$NS" get "$pr" --ignore-not-found -o jsonpath='status={.status.conditions[0].status}' 2>/dev/null || echo unreachable)"
+      case "$r" in
+        status=True | status=False) classify_run "$name" >"$RESULTS/$name" || busy=1 ;;
+        "") echo "BAD:run-deleted" >"$RESULTS/$name" ;;
+        *) busy=1 ;;
+      esac
     done
     [ "$busy" = "0" ] && return 0
     sleep 8
@@ -112,7 +123,7 @@ assert_green() {
   say "Evaluating per-task results ($what)"
   for pr in $runs; do
     name="${pr#*/}"
-    cls="$(classify_run "$name")"
+    cls="$(cat "$RESULTS/$name")"
     info "$name -> $cls"
     seen="$seen $cls"
     [ "$cls" = "ALL_GREEN" ] && green=1
