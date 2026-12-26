@@ -406,6 +406,39 @@ names, so every resource keeps the name the umbrella would give it and
 - Pick a mode **per cluster** (from scratch only) — `make down` first to switch.
 - Re-roll one chart: `make snapshot-edp-tekton`; pin a version:
   `SNAP_VERSION_edp-tekton=0.27.0-SNAPSHOT.30`; list versions: `make snapshot-versions`.
+- Unreleased build: `SNAP_CHART_<chart>` (local `.tgz`, or directory with its dependencies in
+  `charts/`) replaces the snapshot repo; `SNAP_IMAGE_<chart>` (`<repo>:<tag>`, loaded into kind)
+  replaces the chart image. `make krci` and `make testbed` with `SNAPSHOT=true` take them too.
+  `edp-install` has the chart input only.
+
+To test an unreleased build, use a new image tag each time (kind caches by tag):
+
+```bash
+make repo   # helm repo alias of the chart dependencies
+helm package --dependency-update <edp-tekton>/charts/pipelines-library -d <dir>
+make -C <edp-tekton> build HOST_OS=linux HOST_ARCH=arm64
+docker build --build-arg TARGETARCH=arm64 -t epamedp/edp-tekton:dev-1 <edp-tekton>
+kind load docker-image epamedp/edp-tekton:dev-1 --name krci
+make snapshot-edp-tekton SNAP_CHART_edp-tekton=<dir>/edp-tekton-<version>.tgz \
+  SNAP_IMAGE_edp-tekton=epamedp/edp-tekton:dev-1
+```
+
+- `make` does not build or load an image. The `build`, `docker build` and `kind load` lines are the
+  same for `codebase-operator`, `cd-pipeline-operator` and `gitfusion`.
+- A chart from a default branch names the image tag `x.y.z-SNAPSHOT` with no build number: set
+  `SNAP_IMAGE_<chart>` together with `SNAP_CHART_<chart>`.
+- Only `edp-tekton` and `edp-install` have chart dependencies. For the other charts pass
+  `<repo>/deploy-templates`.
+- Without `helm repo update` (sandbox): download each `@epamedp` dependency of `Chart.yaml` from
+  `https://epam.github.io/edp-helm-charts/stable/packages/<chart>-<version>.tgz` into the
+  `charts/` directory of the chart. For `edp-tekton`, also run
+  `helm package <edp-tekton>/charts/common-library -d <edp-tekton>/charts/pipelines-library/charts`.
+  Then run `helm package` without `--dependency-update`.
+- Helm does not upgrade CRDs. On an existing release of `codebase-operator` or
+  `cd-pipeline-operator`, apply the CRDs of the chart first:
+  `helm show crds <chart> | kubectl --context kind-krci apply --server-side --force-conflicts -f -`
+- Pass the `SNAP_OVERLAY` of the cluster on each upgrade. After an upgrade of `edp-tekton`, run
+  `make gitlab-integrate` and `make argocd-integrate`: the upgrade resets the patched Tasks.
 
 ## End-to-end test (`make e2e`)
 

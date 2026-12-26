@@ -113,7 +113,8 @@ standalone-chart default differs from the umbrella and is corrected in values:
 copy into Stage namespaces). The snapshot `codebase-operator` (≥2.35)
 also enforces SSH host-key verification, handled dynamically in `gitlab-integrate`.
 It applies to an SSH `GitServer` only: the snapshot GitLab `GitServer` uses HTTPS.
-Modes are chosen **per cluster**: `make down` first to switch.
+Modes are chosen **per cluster**: `make down` first to switch. A local chart or image can
+replace each snapshot chart: see [README](../README.md#snapshot-mode-snapshottrue).
 
 ## Declarative GitServer
 

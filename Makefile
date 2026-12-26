@@ -132,6 +132,8 @@ VALUES             ?= values/edp-install.yaml
 # the per-chart layout of edp-delivery-gitops/tekton/dev. From scratch only: one mode per
 # cluster, `make down` to switch. Latest snapshot (--devel) unless
 # SNAP_VERSION_<chart>=x.y.z-SNAPSHOT.n is set.
+# Optional: SNAP_CHART_<chart> = local chart (.tgz, or directory with its dependencies in charts/);
+# SNAP_IMAGE_<chart> = <repo>:<tag> loaded into kind, not for edp-install.
 SNAPSHOT             ?= false
 # Extra values files (space-separated) for every per-chart snapshot release, applied last.
 SNAP_OVERLAY         ?=
@@ -151,12 +153,20 @@ ifeq ($(SNAPSHOT),true)
 HELM_REPO_NAME := $(SNAP_HELM_REPO_NAME)
 HELM_REPO_URL  := $(SNAP_HELM_REPO_URL)
 VALUES         := values/snapshot/edp-install.yaml
-EDP_VERSION_FLAG := --devel
+EDP_CHART_REF    := $(or $(SNAP_CHART_edp-install),$(HELM_REPO_NAME)/edp-install)
+EDP_VERSION_FLAG := $(if $(SNAP_CHART_edp-install),,--devel)
+EDP_REPO_TARGET  := $(if $(SNAP_CHART_edp-install),,repo)
 else
+EDP_CHART_REF    := $(HELM_REPO_NAME)/edp-install
 EDP_VERSION_FLAG := --version $(EDP_VERSION)
+EDP_REPO_TARGET  := repo
 endif
 KUBECTL            := kubectl --context $(CTX)
 HELM               := helm --kube-context $(CTX)
+# A registry host can have a port: the tag is in the last path segment.
+snap_image_tag   = $(word 2,$(subst :, ,$(lastword $(subst /, ,$(SNAP_IMAGE_$(1))))))
+snap_image_repo  = $(patsubst %:$(snap_image_tag),%,$(SNAP_IMAGE_$(1)))
+snap_image_flags = $(if $(SNAP_IMAGE_$(1)),$(if $(snap_image_tag),--set image.repository=$(snap_image_repo) --set-string image.tag=$(snap_image_tag),$(error SNAP_IMAGE_$(1)=$(SNAP_IMAGE_$(1)) has no tag: use <repo>:<tag>)))
 
 # ---- meta -------------------------------------------------------------------
 .PHONY: help
@@ -165,7 +175,7 @@ help: ## Show this help
 	  awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Quick start:    make preflight && make testbed && make token"
-	@echo "Snapshot mode:  SNAPSHOT=true make testbed   (from scratch only; one chart: make snapshot-<chart>, pin: SNAP_VERSION_<chart>=x.y.z-SNAPSHOT.n)"
+	@echo "Snapshot mode:  SNAPSHOT=true make testbed   (from scratch only; one chart: make snapshot-<chart>, pin: SNAP_VERSION_<chart>=x.y.z-SNAPSHOT.n, unreleased build: SNAP_CHART_<chart>=<dir or .tgz> SNAP_IMAGE_<chart>=<repo>:<tag>)"
 
 .PHONY: preflight
 preflight: ## Check docker RAM + required tools
@@ -284,23 +294,24 @@ snapshot-versions: repo-snapshot ## Show the latest SNAPSHOT chart versions
 
 # One chart from the snapshot repo (`make snapshot-edp-tekton`). Release name = chart name:
 # resource names match the umbrella's, so status/e2e/integrate targets work unchanged.
-# Latest snapshot unless SNAP_VERSION_<chart> is set.
-snapshot-%: repo-snapshot
-	$(HELM) upgrade --install $* $(SNAP_HELM_REPO_NAME)/$* \
-	  $(if $(SNAP_VERSION_$*),--version $(SNAP_VERSION_$*),--devel) \
+# Latest snapshot unless SNAP_VERSION_<chart> or SNAP_CHART_<chart> is set.
+.SECONDEXPANSION:
+snapshot-%: $$(if $$(SNAP_CHART_$$*),,repo-snapshot)
+	$(HELM) upgrade --install $* $(or $(SNAP_CHART_$*),$(SNAP_HELM_REPO_NAME)/$*) \
+	  $(if $(SNAP_CHART_$*),,$(if $(SNAP_VERSION_$*),--version $(SNAP_VERSION_$*),--devel)) \
 	  -n $(NS) --create-namespace \
 	  -f values/snapshot/global.yaml -f values/snapshot/$*.yaml \
-	  $(addprefix -f ,$(SNAP_OVERLAY)) \
+	  $(strip $(addprefix -f ,$(SNAP_OVERLAY)) $(call snap_image_flags,$*)) \
 	  --force-conflicts $(SNAP_HELM_ARGS) --wait --timeout 900s
 
 .PHONY: krci-dry-run
-krci-dry-run: repo ## Render the chart (no install) to reveal required values
-	$(HELM) upgrade --install edp $(HELM_REPO_NAME)/edp-install \
+krci-dry-run: $(EDP_REPO_TARGET) ## Render the chart (no install) to reveal required values
+	$(HELM) upgrade --install edp $(EDP_CHART_REF) \
 	  $(EDP_VERSION_FLAG) -n $(NS) --create-namespace \
 	  -f $(VALUES) --dry-run --debug 2>&1 | tail -60
 
 .PHONY: krci
-krci: repo ## Install KubeRocketCI (edp-install $(EDP_VERSION), or SNAPSHOT=true for per-chart snapshots); renders GitServer/EL + in-cluster Portal (run gitlab-up first)
+krci: $(EDP_REPO_TARGET) ## Install KubeRocketCI (edp-install $(EDP_VERSION), or SNAPSHOT=true for per-chart snapshots); renders GitServer/EL + in-cluster Portal (run gitlab-up first)
 	# Portal env secret must exist before the chart (envFrom on a missing Secret blocks the pod).
 	$(KUBECTL) create namespace $(NS) --dry-run=client -o yaml | $(KUBECTL) apply -f -
 	$(KUBECTL) -n $(NS) apply -f manifests/krci-portal-secret.yaml
@@ -314,7 +325,7 @@ ifeq ($(SNAPSHOT),true)
 endif
 	# --force-conflicts: Helm 4 SSA conflicts with the post-krci kubectl patches on the build
 	# tasks and deploy-applicationset-cli; the *-integrate steps re-apply them.
-	$(HELM) upgrade --install edp $(HELM_REPO_NAME)/edp-install \
+	$(HELM) upgrade --install edp $(EDP_CHART_REF) \
 	  $(EDP_VERSION_FLAG) -n $(NS) --create-namespace \
 	  -f $(VALUES) --force-conflicts --wait --timeout 900s
 ifeq ($(SNAPSHOT),true)
