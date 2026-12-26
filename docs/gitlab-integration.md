@@ -63,8 +63,8 @@ The load-bearing details:
 - **HTTPS is mandatory.** The operator's GitLab REST client always uses `https://`
   (the `GitServer` CRD exposes only `httpsPort`). HTTP-only GitLab fails with
   *"server gave HTTP response to HTTPS client."* GitLab therefore serves TLS with a
-  self-signed cert (`secret/gitlab-tls`), and the operator trusts that CA: chart
-  value `caCerts` in snapshot mode, and the `gitlab-integrate` patch in both modes.
+  self-signed cert (`secret/gitlab-tls`), and the operator trusts that CA through the
+  chart value `caCerts`. See [CA trust](#ca-trust).
   `skipWebhookSSLVerification` covers only webhooks, **not** the API client — the CA
   is required.
 
@@ -128,18 +128,31 @@ separate Harbor/Nexus:
 - **Config plumbing:** `global.dockerRegistry` (type/url/space) flows into
   `krci-config` (`container_registry_host`/`space`/`type`), read by the kaniko task.
 
-## Status reporting fix
+## CA trust
 
-edp-tekton < 0.31.0 (release mode): the stock `gitlab-set-status` task mis-parses the
-`ssh://…:32222/…` git URL (host `ssh`) and verifies TLS against the self-signed cert, so
-`report-pipeline-start-to-gitlab` fails. `scripts/gitlab-set-status.py` replaces the
-task script: it extracts the host from any URL form and skips TLS verification.
+One secret, `custom-ca-certificates` (key `ca.crt`), holds the CA certificates of the
+self-signed Git servers. `gitlab-up` makes it before `make krci`; `gerrit-up` adds the
+Gerrit CA.
 
-edp-tekton >= 0.31.0 (snapshot mode): the stock script stays. The patch adds the
-`gitlab-ca` volume, its mount and `SSL_CERT_FILE`.
+| Consumer | Snapshot mode | Release mode (3.17) |
+|---|---|---|
+| codebase-operator | `caCerts` | `codebase-operator.caCerts` |
+| interceptor | `interceptor.caCerts` | no CA |
+| reporter | `reporter.caCerts` | `edp-tekton.reporter.extraVolumes`, cm `gitlab-ca` |
+| gitfusion | `caCerts` | `gitfusion.volumes`, cm `gitlab-ca` |
+| kaniko | `kaniko.customCert` | `edp-tekton.kaniko.customCert` |
+| Git tasks, status tasks | no value: they mount the secret when it exists | no CA |
 
-The patch is re-applied by `gitlab-integrate` because Helm SSA resets the task on
-each `make krci` (see [architecture.md](architecture.md#the-tekton-task-patches-and-the-helm-ssa-race)).
+- The Pods with `caCerts` do not start without the secret.
+- The Pods read the CA at start. `gitlab-up` and `gerrit-up` restart the Deployments that
+  mount the secret when its content changes.
+- After a restart of the interceptor, the EventListeners refuse its new certificate for up to
+  1 minute and drop webhook events. Send the event again in GitLab.
+- Release mode: the task `gitlab-set-status` of edp-tekton 0.30.0 does not report to this
+  GitLab (SSH URL with a port, no CA), so the review and build pipelines fail.
+  `make e2e` and `make e2e-java` need `SNAPSHOT=true`.
+- The build tasks `maven`, `python`, `npm`, `edp-npm` and `edp-pnpm` take the CA from cm
+  `gitlab-ca`: see [registry-integration.md](registry-integration.md#tls-trust).
 
 ## Related files
 
@@ -147,10 +160,9 @@ each `make krci` (see [architecture.md](architecture.md#the-tekton-task-patches-
 |---|---|
 | `manifests/gitlab.yaml` | Self-hosted GitLab CE (HTTPS, single pod, registry on `:5050`) |
 | `scripts/gitlab-up.sh` | Pre-KRCI: deploy GitLab + bootstrap creds/secrets + CoreDNS |
-| `scripts/gitlab-integrate.sh` | Post-KRCI: SSH known-hosts pin (snapshot operator; used by an SSH `GitServer` only) + CA trust + task patch + GitOps repo |
-| `scripts/gitlab-set-status.py` | Corrected `gitlab-set-status` task script |
-| `values/edp-install.yaml` | Release mode: `edp-tekton.gitServers.gitlab` (SSH), registry, kaniko CA |
-| `values/snapshot/edp-tekton.yaml` | Snapshot mode: `gitServers.gitlab` (HTTPS), kaniko CA |
+| `scripts/gitlab-integrate.sh` | Post-KRCI: SSH known-hosts pin (snapshot operator; used by an SSH `GitServer` only) + build task patches + GitOps repo |
+| `values/edp-install.yaml` | Release mode: `edp-tekton.gitServers.gitlab` (SSH), registry, CA |
+| `values/snapshot/edp-tekton.yaml` | Snapshot mode: `gitServers.gitlab` (HTTPS), CA |
 
 ## GitLab users
 

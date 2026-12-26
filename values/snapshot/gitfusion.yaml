@@ -11,14 +11,7 @@ ingress:
         - path: /
           pathType: Prefix
 
-# Trust the GitLab self-signed CA (cm `gitlab-ca`, created by scripts/gitlab-up.sh)
-# or repository discovery fails x509 "unknown authority" (Portal shows no repos).
-volumes:
-  - name: gitlab-ca
-    configMap:
-      name: gitlab-ca
-volumeMounts:
-  - name: gitlab-ca
-    mountPath: /etc/ssl/certs/gitlab-ca.crt
-    subPath: gitlab-ca.crt
-    readOnly: true
+# CA of the self-signed Git servers: secret custom-ca-certificates, made by
+# scripts/gitlab-up.sh before this release. The Pod does not start without it.
+caCerts:
+  enabled: true

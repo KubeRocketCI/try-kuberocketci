@@ -28,13 +28,19 @@ global:
     url: "gitlab.127.0.0.1.nip.io:5050"
     space: "krci"
 
+# CA of the self-signed Git servers: secret custom-ca-certificates, made by
+# scripts/gitlab-up.sh before this chart. The Pod does not start without it.
+codebase-operator:
+  caCerts:
+    enabled: true
+
 # edp-tekton (pipelines library) configuration.
 edp-tekton:
   # The Tekton Reporter publishes review-pipeline reports as MR comments over the
   # GitLab HTTPS API, so it needs the self-signed CA like gitfusion does — without
   # it every publish fails x509 "unknown authority" and MRs get no report comment.
-  # Same declarative mount of cm `gitlab-ca` (created by scripts/gitlab-up.sh) into
-  # /etc/ssl/certs, which Go scans on top of the system bundle.
+  # Mount of cm `gitlab-ca` (created by scripts/gitlab-up.sh) into /etc/ssl/certs, which
+  # Go scans on top of the system bundle: edp-tekton 0.30.0 has no value `caCerts`.
   reporter:
     # Publish the tail of failed steps in the MR report comment (and grant the
     # reporter pods/log access). Off in the chart because pipeline output can carry
@@ -123,7 +129,7 @@ gitfusion:
   # `gitlab-ca` (created by scripts/gitlab-up.sh BEFORE this chart installs) at
   # /etc/ssl/certs/gitlab-ca.crt — Go scans that dir on top of the system bundle, so
   # public CAs still work. Applied at `make krci` time, so gitfusion trusts the CA on
-  # first start (no post-install patch / restart). Same CA the codebase-operator gets.
+  # first start (no post-install patch / restart). gitfusion 0.8.1 has no value `caCerts`.
   volumes:
     - name: gitlab-ca
       configMap:

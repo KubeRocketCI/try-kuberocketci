@@ -54,7 +54,8 @@ There is no app build/lint/unit-test step — this repo *orchestrates a cluster*
   pipelines: `make gerrit-pipelines` (overlay `values/snapshot/local-gerrit.yaml`); see [docs/gerrit.md](docs/gerrit.md).
 - **Validate (these are the "tests"):** the `make e2e*` targets under [CI paths](#ci-paths).
   Each target just runs its `scripts/*.sh`, so `bash scripts/e2e.sh` (etc.) works directly
-  for one path. Full from-zero: `make down && make testbed && make e2e`.
+  for one path. Full from-zero: `make down && SNAPSHOT=true make testbed && make e2e`. The Tekton
+  paths fail in release mode (3.17): [docs/gitlab-integration.md](docs/gitlab-integration.md#ca-trust).
 
 ## Conventions
 
@@ -69,13 +70,14 @@ There is no app build/lint/unit-test step — this repo *orchestrates a cluster*
   before `make krci`; the `*-integrate` targets wire only what the chart can't express.
   See [docs/architecture.md](docs/architecture.md).
 - **Documented local deviations.** Where a stock task/template can't run locally, patch
-  the local copy and document why (e.g. `scripts/gitlab-set-status.py`,
-  `manifests/maven-task-gitlab.yaml`, the mirrored GitLab CI component). Keep deviations
-  minimal — prefer the upstream behaviour when it works.
+  the local copy and document why (e.g. `manifests/maven-task-gitlab.yaml`, the mirrored
+  GitLab CI component). Keep deviations minimal — prefer the upstream behaviour when it works.
 - **Self-signed GitLab over HTTPS.** The operator's GitLab client is HTTPS-only; the CA
-  (`secret/gitlab-tls`) is trusted in several places (operator mount, `gitfusion`, kaniko,
-  buildkit `SSL_CERT_FILE`, runner certs). Split-horizon DNS (CoreDNS rewrites) makes
-  `gitlab.127.0.0.1.nip.io` resolve to the in-cluster Service for pods.
+  (`secret/gitlab-tls`) is trusted in several places: secret `custom-ca-certificates` through
+  chart values (operator, interceptor, reporter, `gitfusion`, kaniko; release mode differs,
+  see [CA trust](docs/gitlab-integration.md#ca-trust)), buildkit `SSL_CERT_FILE`, runner
+  certs. Split-horizon DNS (CoreDNS rewrites) makes `gitlab.127.0.0.1.nip.io` resolve to
+  the in-cluster Service for pods.
 - **Portal integrations: endpoints in values, credentials in the Secret.** URLs and
   names go in the Portal `configEnv` (`values/edp-install.yaml` `krci-portal:` and
   `values/snapshot/krci-portal.yaml`, kept in sync); `make krci` applies them. The
@@ -131,7 +133,7 @@ If `@playwright/mcp` is configured, prefer the above approach for any multi-step
   - `scripts/lib/gitlab.sh` + `scripts/gitlab-rails/*.rb` — GitLab bootstrap engine.
   - `scripts/*.sh` — idempotent provisioning + validation: `*-up.sh` (deploy),
     `*-integrate.sh` (post-KRCI wiring), `e2e*.sh` (the "tests"),
-    `gitlab-ci-onboard.sh` / `gitlab-runner.sh`, `gitlab-set-status.py`.
+    `gitlab-ci-onboard.sh` / `gitlab-runner.sh`.
   - `manifests/*.yaml` — raw k8s/CR YAML the scripts apply (sample codebases, Tekton
     tasks, secrets, configmaps).
   - `values/*.yaml` — Helm values (`edp-install`, `argo-cd`, `kube-prometheus-stack`,

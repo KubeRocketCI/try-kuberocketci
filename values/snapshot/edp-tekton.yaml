@@ -3,19 +3,14 @@
 # rationale for each block lives there). Exception: gitServers.gitlab uses HTTPS
 # here; the 3.17 CRD of release mode requires the SSH fields.
 
-# Tekton Reporter publishes MR report comments over the GitLab HTTPS API — it needs
-# the self-signed CA (cm `gitlab-ca`, created by scripts/gitlab-up.sh) or every
-# publish fails x509 "unknown authority".
+# CA of the self-signed Git servers: secret custom-ca-certificates, made by
+# scripts/gitlab-up.sh before this release. The Pods do not start without it.
+interceptor:
+  caCerts:
+    enabled: true
 reporter:
-  extraVolumes:
-    - name: gitlab-ca
-      configMap:
-        name: gitlab-ca
-  extraVolumeMounts:
-    - name: gitlab-ca
-      mountPath: /etc/ssl/certs/gitlab-ca.crt
-      subPath: gitlab-ca.crt
-      readOnly: true
+  caCerts:
+    enabled: true
 
 # Registry uses a self-signed cert: mounts secret `custom-ca-certificates` into the
 # kaniko build task (created by scripts/gitlab-up.sh).

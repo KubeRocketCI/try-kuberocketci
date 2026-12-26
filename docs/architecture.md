@@ -13,7 +13,7 @@ bump versions, or debug a single component.
 - [Install graph](#install-graph)
 - [Declarative GitServer](#declarative-gitserver)
 - [Split-horizon DNS](#split-horizon-dns)
-- [Trust: self-signed TLS and the three CA injection points](#trust-self-signed-tls-and-the-three-ca-injection-points)
+- [Trust: self-signed TLS and the CA secret](#trust-self-signed-tls-and-the-ca-secret)
 - [Container registry: reuse GitLab's own](#container-registry-reuse-gitlabs-own)
 - [The Tekton task patches and the Helm SSA race](#the-tekton-task-patches-and-the-helm-ssa-race)
 - [CI → CD: the review/build/deploy lifecycle](#ci--cd-the-reviewbuilddeploy-lifecycle)
@@ -54,8 +54,8 @@ of racing an operator to create them imperatively.
 
 - **Baseline** — install the component with stock-ish config (no KRCI knowledge).
 - **Integrate** — a small post-KRCI step that wires *only what the chart can't
-  express itself*: a CA-trust mount, a token minted from a now-running service, a
-  task patch, an integration secret.
+  express itself*: a token minted from a now-running service, a task patch, an
+  integration secret.
 
 This keeps the imperative surface area minimal and explicit. The `*-integrate`
 targets (`gitlab-integrate`, `argocd-integrate`, `sonar-integrate`) are the
@@ -136,8 +136,8 @@ each can own:
 | `GitServer` / EventListener / Ingress | chart-rendered from `gitServers` values |
 | dockerRegistry config, kaniko custom-CA flag | Helm values |
 | Git creds secrets (`ci-gitlab`, `kaniko-docker-config`, `custom-ca-certificates`) | bash, **pre-KRCI** — they carry GitLab-minted creds, so they can't be chart-owned |
-| operator CA trust | snapshot: chart value `caCerts`; both modes: bash patch |
-| `gitlab-set-status` task fix | bash patch (upstream task body) |
+| CA trust | Helm values, see [Trust](#trust-self-signed-tls-and-the-ca-secret) |
+| build tasks (`maven`, `python`, `npm`, `edp-npm`, `edp-pnpm`) | bash patch, see [registry-integration.md](registry-integration.md) |
 | CoreDNS rewrites, `krci-gitops` codebase | bash |
 
 Because the `ci-gitlab` secret is created **before** the chart renders the GitServer
@@ -161,24 +161,23 @@ A second CoreDNS rewrite points the **EventListener** host
 the EL from inside the cluster. Both rewrites are installed by
 `scripts/gitlab-up.sh`. No `/etc/hosts` edits are ever required on the host.
 
-## Trust: self-signed TLS and the three CA injection points
+## Trust: self-signed TLS and the CA secret
 
 The codebase-operator's GitLab REST client **only speaks HTTPS** (the `GitServer`
 CRD exposes `httpsPort`, never plain HTTP). So GitLab must serve TLS — it does, with
-a self-signed cert (`secret/gitlab-tls`). That self-signed CA must then be trusted
-in three distinct places, each with its own mechanism:
+a self-signed cert (`secret/gitlab-tls`). `gitlab-up` puts that CA into one secret,
+`custom-ca-certificates` (key `ca.crt`), before `make krci`; `gerrit-up` adds the Gerrit CA.
+The consumers take it from there:
 
-1. **codebase-operator** — snapshot mode: chart value `caCerts`
-   (`values/snapshot/codebase-operator.yaml`, secret `custom-ca-certificates`).
-   `gitlab-integrate` also adds the `gitlab-ca` mount with a **bash patch**, in both
-   modes. `skipWebhookSSLVerification` covers only *webhooks*, not the API client,
-   so the CA is mandatory.
-2. **gitfusion** (the Portal's git-discovery API) — **declarative** CA volume in
-   `values/edp-install.yaml` (applied at install time, no patch needed).
-3. **kind node containerd** — `hosts.toml` with `skip_verify` for registry pulls.
+1. **codebase-operator**, **interceptor**, **reporter**, **gitfusion** — chart value
+   `caCerts`. The operator needs the CA in each mode: `skipWebhookSSLVerification` covers
+   only *webhooks*, not the API client.
+2. **kaniko** — chart value `kaniko.customCert`.
+3. **Git tasks and status tasks** — they mount the secret when it exists; no value.
 
-kaniko is a fourth consumer but trusts the CA via a chart flag
-(`edp-tekton.kaniko.customCert: true`) reading `secret/custom-ca-certificates`.
+This list is for snapshot mode. Release mode (3.17) has `caCerts` only in codebase-operator:
+see [CA trust](gitlab-integration.md#ca-trust). The **kind node containerd** does not use the
+secret: `hosts.toml` has `skip_verify` for registry pulls.
 
 ## Container registry: reuse GitLab's own
 
@@ -197,13 +196,11 @@ This avoids standing up a separate registry (Harbor/Nexus) just for local testin
 
 ## The Tekton task patches and the Helm SSA race
 
-Two stock Tekton tasks need local-only fixes, applied by the `*-integrate` steps
+Some stock Tekton tasks need local-only fixes, applied by the `*-integrate` steps
 **after** `make krci`:
 
-- **`gitlab-set-status`** — edp-tekton < 0.31.0 (release mode): the stock script posts status to host
-  `ssh` for our `ssh://…:32222/…` git URL and rejects the self-signed cert;
-  `scripts/gitlab-set-status.py` replaces it (any URL form, no TLS verification).
-  edp-tekton >= 0.31.0: the stock script stays; the patch adds the GitLab CA.
+- **`maven`, `python`, `npm`, `edp-npm`, `edp-pnpm`** — the GitLab package registry; see
+  [registry-integration.md](registry-integration.md).
 - **`deploy-applicationset-cli`** — the `argocd` CLI defaults to TLS, but our server
   runs plaintext; the patch adds `--plaintext` to `ARGOCD_OPTS`.
 
@@ -262,8 +259,8 @@ each have a dedicated section above; this is the roundup:
 - **In-cluster Portal** — the `krci-portal` subchart wired to in-cluster Services
   (`portal-config` + secret `krci-portal-secret`, HTTPS ingress). OIDC login is
   left unwired (no issuer in kind).
-- **Patched Tekton tasks** — `gitlab-set-status` (host parsing + TLS skip) and
-  `deploy-applicationset-cli` (`--plaintext`). Helm 4 SSA resets both on each
+- **Patched Tekton tasks** — the build tasks (GitLab package registry) and
+  `deploy-applicationset-cli` (`--plaintext`). Helm 4 SSA resets them on each
   `make krci`, so the install uses `--force-conflicts` and the integrate steps
   re-apply. See [the task patches](#the-tekton-task-patches-and-the-helm-ssa-race).
 - **Argo CD single instance** (one replica each, single Redis, dex/notifications
@@ -277,7 +274,7 @@ each have a dedicated section above; this is the roundup:
   intentionally not installed), used unmodified except for pinning the `logs` PVC
   namespace.
 - **Self-hosted GitLab** with a self-signed cert as a platform dependency — see
-  [Trust](#trust-self-signed-tls-and-the-three-ca-injection-points) and
+  [Trust](#trust-self-signed-tls-and-the-ca-secret) and
   [Split-horizon DNS](#split-horizon-dns) — with its bundled
   [Container Registry reused](#container-registry-reuse-gitlabs-own) as KRCI's
   image registry.

@@ -85,7 +85,7 @@ KRCI does **not** bundle a runner. `make gitlab-ci`'s first half
 Because we don't emulate amd64, the only deviations are the two the local environment
 genuinely needs — applied to the **mirrored** component (not upstream) by
 `scripts/gitlab-ci-onboard.sh`, in the same documented-deviation spirit as the Tekton
-`gitlab-set-status`/`maven` patches:
+`maven` patch:
 
 | Concern | Upstream | Here | Why |
 |---|---|---|---|

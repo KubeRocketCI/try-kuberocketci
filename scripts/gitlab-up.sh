@@ -231,8 +231,9 @@ else
 fi
 
 echo "==> Publishing the CA: secret custom-ca-certificates (bundle) + cm gitlab-ca (GitLab only)"
-# secret custom-ca-certificates (key ca.crt): kaniko (edp-tekton.kaniko.customCert=true) and
-# the Git tasks. cm gitlab-ca: mounted by scripts/gitlab-integrate.sh and the chart values.
+# secret custom-ca-certificates (key ca.crt): chart values `caCerts` and `kaniko.customCert`,
+# the Git tasks and the status tasks. cm gitlab-ca: the patched build tasks, the Agent
+# Substrate, and the reporter and gitfusion in release mode.
 publish_custom_ca
 $KUBECTL -n $GL_NS get secret gitlab-tls -o jsonpath='{.data.tls\.crt}' | base64 -d > /tmp/gitlab-ca.crt
 $KUBECTL -n "$NS" create configmap gitlab-ca --from-file=gitlab-ca.crt=/tmp/gitlab-ca.crt \
@@ -246,4 +247,4 @@ echo "    User      : root (Administrator)"
 echo "    Password  : $GL_ROOT_PW   (local only — also shown by 'make status')"
 echo "    CI user   : krci-ci (KRCI CI/CD; token + SSH key in secret $NS/ci-gitlab)"
 echo "    Next: 'make krci' renders the GitServer/EventListener/Ingress from values,"
-echo "          then 'make gitlab-integrate' applies the operator CA + task fixes + GitOps repo."
+echo "          then 'make gitlab-integrate' applies the build task patches + GitOps repo."

@@ -18,8 +18,8 @@ make gerrit-check
 | Host | `gerrit-krci.127.0.0.1.nip.io`; CoreDNS rewrite to the ingress-nginx controller |
 | CA | Certificate `gerrit-tls` (self-signed, 10 years) |
 | CA bundle | Secret `custom-ca-certificates`, key `ca.crt`: GitLab CA + Gerrit CA (`scripts/lib/ca.sh`) |
-| codebase-operator | Bundle mounted at `/etc/ssl/custom-certs`, in `SSL_CERT_DIR` |
-| Tekton Git tasks | Mount the bundle themselves |
+| codebase-operator, interceptor, reporter, gitfusion | Chart value `caCerts`: bundle mounted at `/etc/ssl/custom-certs`, in `SSL_CERT_DIR`. `gerrit-up` restarts them when the bundle changes. Snapshot mode only |
+| Tekton Git tasks and status tasks | Mount the bundle themselves |
 | GitServer secret | `ci-gerrit` (`username`, `token`, `secretString`), made by gerrit-operator |
 | Argo CD | `argocd-tls-certs-cm` key = host; repo-creds secret `gerrit-creds` |
 
