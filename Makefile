@@ -21,11 +21,11 @@ INGRESS_NGINX_REF  ?= controller-v1.15.1
 # Supported k8s: 1.33-1.36.
 CERT_MANAGER_VER   ?= v1.21.2
 CERT_MANAGER_MANIFEST ?= https://github.com/cert-manager/cert-manager/releases/download/$(CERT_MANAGER_VER)/cert-manager.yaml
-# Argo CD (KRCI CD engine); Argo CD 3.5 is tested on k8s 1.33-1.36. Chart >= 10 defaults
+# Argo CD (KRCI CD engine); Argo CD 3.6 is tested on k8s 1.34-1.37. Chart >= 10 defaults
 # global.networkPolicy.create=true; values/argo-cd.yaml (single instance) sets it false.
 ARGOCD_REPO_NAME   ?= argo
 ARGOCD_REPO_URL    ?= https://argoproj.github.io/argo-helm
-ARGOCD_CHART_VERSION ?= 10.9.2
+ARGOCD_CHART_VERSION ?= 10.20.14
 ARGOCD_NS          ?= argocd
 # Pipelines: the v1.6 LTS line KubeRocketCI docs validate edp-tekton against, latest patch.
 # Triggers/interceptors: current release. Manifests come from the GitHub release assets;

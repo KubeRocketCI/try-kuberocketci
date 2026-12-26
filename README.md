@@ -165,7 +165,7 @@ KubeRocketCI deploys still go through Argo CD. Read the design docs:
 | Platform     | KubeRocketCI (edp-install)                 | 3.17.0                          | krci             |
 | Monitoring   | kube-prometheus-stack (+Grafana)           | 91.5.2                          | monitoring       |
 | Run storage  | Tekton Results (+ minimal Postgres)        | v0.21.0                         | tekton-pipelines |
-| CD engine    | Argo CD (single instance)                  | chart 10.9.2 / v3.5.3           | argocd           |
+| CD engine    | Argo CD (single instance)                  | chart 10.20.14 / v3.6.7         | argocd           |
 | Code quality | SonarQube (+ own Postgres, sonar-operator) | chart 2026.6.1000 / 26.5-community | sonar            |
 | SCM          | GitLab CE (+ Container Registry)           | 19.5.8-ce                       | gitlab           |
 
@@ -442,7 +442,7 @@ deliberate ways. Each is documented in full — with the rationale — in
 | Install method | `helm`/`kubectl`, not Argo CD GitOps, so each component is debuggable in isolation (versions still pinned to edp-cluster-add-ons)         |
 | Portal         | in-cluster subchart; OIDC disabled — ServiceAccount-token login only (`make token`)                                                       |
 | Tekton tasks   | the build tasks and `deploy-applicationset-cli` patched for the GitLab package registry / plaintext Argo CD, re-applied after each `make krci` |
-| Argo CD        | single instance (not HA), chart `10.9.2`, plus an apps-in-any-namespace RBAC addition the chart omits                                     |
+| Argo CD        | single instance (not HA), chart `10.20.14`, plus an apps-in-any-namespace RBAC addition the chart omits                                   |
 | SonarQube      | own minimal Postgres instead of the bundled DB / Crunchy PGO                                                                              |
 | DefectDojo     | optional; the chart's bundled PostgreSQL + Valkey instead of Crunchy PGO; no SSO / ESO; plain http, cookie flags off                      |
 | Tekton Results | single stock `postgres:16-alpine` (no Crunchy PGO)                                                                                        |
