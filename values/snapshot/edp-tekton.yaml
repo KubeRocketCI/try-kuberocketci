@@ -1,7 +1,7 @@
 # edp-tekton as a standalone snapshot release — the `edp-tekton:` section of
 # values/edp-install.yaml flattened to top level (keep the two in sync; full
-# rationale for each block lives there). Exception: gitServers.gitlab uses HTTPS
-# here; the 3.17 CRD of release mode requires the SSH fields.
+# rationale for each block lives there). Exception: gitServers.gitlab has `url` and
+# `secretRef` here; the 3.17 CRD of release mode requires `host` and the SSH fields.
 
 # CA of the self-signed Git servers: secret custom-ca-certificates, made by
 # scripts/gitlab-up.sh before this release. The Pods do not start without it.
@@ -38,8 +38,7 @@ pipelines:
 gitServers:
   gitlab:
     gitProvider: gitlab
-    host: gitlab.127.0.0.1.nip.io
-    httpsPort: 443
+    url: https://gitlab.127.0.0.1.nip.io
     secretRef:
       name: ci-gitlab
     webhook:

@@ -3,9 +3,8 @@
 # for krci-agent-dispatcher: the project hook and the protected branch agent/*. Every value comes from
 # the cluster:
 #   * project: Codebase krci/test-go-app (.spec.gitUrlPath);
-#   * GitLab: GitServer krci/gitlab (.spec.gitHost, .spec.httpsPort), Maintainer token in its secret
-#     (.spec.secretRef.name or .spec.nameSshKeySecret, the CRD accepts one of them; key token), CA in
-#     configmap krci/gitlab-ca;
+#   * GitLab: GitServer krci/gitlab (.spec.url), Maintainer token in its secret
+#     (.spec.secretRef.name, key token), CA in configmap krci/gitlab-ca;
 #   * hook URL: https://<host of Ingress krci-agents/krci-agent-dispatcher>/hook; token: key
 #     hook-token of the dispatcher credentials, secret krci-agents/krci-agent-dispatcher.
 # The hook with that exact URL is created or updated: issue and note events only, SSL verification on.
@@ -37,7 +36,7 @@ api() {
   shift 2
   curl -sS --noproxy '*' --resolve "$GL_HOST:$GL_PORT:127.0.0.1" --cacert "$TMP/gitlab-ca.crt" \
     -X "$method" -H @<(printf 'PRIVATE-TOKEN: %s\n' "$GL_TOKEN") -H 'Content-Type: application/json' \
-    -w '\n%{http_code}' "$@" "https://$GL_HOST:$GL_PORT/api/v4/$path"
+    -w '\n%{http_code}' "$@" "$GL_URL/api/v4/$path"
 }
 
 # call METHOD PATH [curl args]: api with a 2xx check; prints the body.
@@ -54,11 +53,16 @@ echo "==> Preconditions"
 PROJECT="$(jget -n "$NS" get codebase "$CODEBASE" -o jsonpath='{.spec.gitUrlPath}')"
 PROJECT="${PROJECT#/}"
 GIT_SERVER="$(jget -n "$NS" get codebase "$CODEBASE" -o jsonpath='{.spec.gitServer}')"
-GL_HOST="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.gitHost}')"
-GL_PORT="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.httpsPort}')"
-GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.secretRef.name}{.spec.nameSshKeySecret}')"
-[ -n "$PROJECT" ] && [ -n "$GL_HOST" ] && [ -n "$GL_SECRET" ] || fail "GitServer $NS/$GIT_SERVER incomplete: run make e2e first"
-GL_PORT="${GL_PORT:-443}"
+GL_URL="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.url}')"
+[ -n "$GL_URL" ] || fail "GitServer $NS/$GIT_SERVER not found or without spec.url"
+GL_HOST="${GL_URL#https://}"
+GL_PORT=443
+if [[ "$GL_HOST" =~ ^(.+):([0-9]+)$ ]]; then
+  GL_HOST="${BASH_REMATCH[1]}"
+  GL_PORT="${BASH_REMATCH[2]}"
+fi
+GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.secretRef.name}')"
+[ -n "$PROJECT" ] && [ -n "$GL_SECRET" ] || fail "GitServer $NS/$GIT_SERVER incomplete: run make e2e first"
 jget -n "$NS" get configmap gitlab-ca -o jsonpath='{.data.gitlab-ca\.crt}' >"$TMP/gitlab-ca.crt"
 grep -q 'BEGIN CERTIFICATE' "$TMP/gitlab-ca.crt" || fail "no CA (key gitlab-ca.crt) in configmap $NS/gitlab-ca"
 HOOK_HOST="$(jget -n "$AGENTS_NS" get ingress "$DISPATCHER" -o jsonpath='{.spec.rules[0].host}')"

@@ -1,8 +1,8 @@
 # Gerrit over HTTPS
 
 Optional Git server next to GitLab. Run after `SNAPSHOT=true make testbed`: Gerrit over HTTPS
-needs a codebase-operator whose GitServer CRD accepts `secretRef` for Gerrit, and Git tasks of
-edp-tekton 0.31.0 or later.
+needs a codebase-operator whose GitServer CRD has `spec.url`, and an edp-tekton chart (0.31.0 or
+later) with the values key `gitServers.<name>.url`.
 
 ```bash
 make gerrit-up GERRIT_OPERATOR_IMAGE=<repo>:<tag>   # image already loaded into kind

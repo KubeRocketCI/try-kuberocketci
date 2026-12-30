@@ -123,7 +123,7 @@ from `gitServers` values — not applied imperatively:
 
 | Mode | Values | GitLab access |
 |---|---|---|
-| Snapshot | `gitServers` in `values/snapshot/edp-tekton.yaml` | HTTPS: `secretRef`, token |
+| Snapshot | `gitServers` in `values/snapshot/edp-tekton.yaml` | HTTPS: `url`, `secretRef`, token |
 | Release (3.17) | `edp-tekton.gitServers` in `values/edp-install.yaml` | SSH: `nameSshKeySecret`; the 3.17 CRD requires the SSH fields |
 
 HTTPS is the GitLab default of 3.18. The SSH key in `ci-gitlab` is only for release
@@ -164,8 +164,8 @@ the EL from inside the cluster. Both rewrites are installed by
 
 ## Trust: self-signed TLS and the CA secret
 
-The codebase-operator's GitLab REST client **only speaks HTTPS** (the `GitServer`
-CRD exposes `httpsPort`, never plain HTTP). So GitLab must serve TLS — it does, with
+The codebase-operator's GitLab REST client **only speaks HTTPS** (`spec.url` of the
+`GitServer` accepts `https://` only). So GitLab must serve TLS — it does, with
 a self-signed cert (`secret/gitlab-tls`). `gitlab-up` puts that CA into one secret,
 `custom-ca-certificates` (key `ca.crt`), before `make krci`; `gerrit-up` adds the Gerrit CA.
 The consumers take it from there:

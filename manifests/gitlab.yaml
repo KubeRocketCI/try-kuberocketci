@@ -63,8 +63,8 @@ spec:
             - name: GITLAB_OMNIBUS_CONFIG
               value: |
                 # HTTPS is required: the codebase-operator's GitLab REST client uses https://
-                # only (the GitServer CRD has httpsPort, no scheme); plain HTTP fails
-                # project/webhook creation with "server gave HTTP response to HTTPS client".
+                # only; plain HTTP fails project/webhook creation with "server gave HTTP
+                # response to HTTPS client".
                 # TLS terminates on the omnibus with the self-signed cert from secret
                 # gitlab-tls (/etc/gitlab-tls), so SSH (32222) and HTTPS share one host and
                 # one CoreDNS rewrite.

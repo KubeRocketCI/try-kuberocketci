@@ -41,7 +41,7 @@ The load-bearing details:
   the GitServer's `spec.webhookUrl` is left empty.
 
 - **HTTPS Git, the default of 3.18.** In snapshot mode the `GitServer` has
-  `secretRef` (`values/snapshot/edp-tekton.yaml`): Git and the API use HTTPS with
+  `url` and `secretRef` (`values/snapshot/edp-tekton.yaml`): Git and the API use HTTPS with
   the token. Release mode (`values/edp-install.yaml`, 3.17) uses SSH:
   `nameSshKeySecret`, `gitUser`, `sshPort`.
 
@@ -61,16 +61,16 @@ The load-bearing details:
   See [GitLab users](#gitlab-users).
 
 - **HTTPS is mandatory.** The operator's GitLab REST client always uses `https://`
-  (the `GitServer` CRD exposes only `httpsPort`). HTTP-only GitLab fails with
+  (`spec.url` of the `GitServer` accepts `https://` only). HTTP-only GitLab fails with
   *"server gave HTTP response to HTTPS client."* GitLab therefore serves TLS with a
   self-signed cert (`secret/gitlab-tls`), and the operator trusts that CA through the
   chart value `caCerts`. See [CA trust](#ca-trust).
   `skipWebhookSSLVerification` covers only webhooks, **not** the API client — the CA
   is required.
 
-- **SSH on a fixed port.** The GitLab Service exposes `32222 → 22`. For an SSH
-  `GitServer` the operator's connection check and clones dial `gitHost:32222`; the
-  Argo CD SSH repo-creds use the same port.
+- **SSH on a fixed port.** The GitLab Service exposes `32222 → 22`. For the SSH
+  `GitServer` of release mode the operator's connection check and clones dial this port of
+  the GitLab host; the Argo CD SSH repo-creds use the same port.
 
 - **GitLab blocks local-network webhooks by default.** It is enabled
   programmatically via the application setting
