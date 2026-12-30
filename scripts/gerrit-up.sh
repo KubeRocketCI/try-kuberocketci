@@ -73,15 +73,8 @@ echo "==> CA bundle custom-ca-certificates (GitLab + Gerrit)"
 publish_custom_ca
 
 echo "==> GitServer gerrit"
-if REJECTED="$($KUBECTL apply --dry-run=server -f "$HERE/manifests/gerrit-gitserver.yaml" 2>&1)"; then
-  $KUBECTL apply -f "$HERE/manifests/gerrit-gitserver.yaml"
-  $KUBECTL -n "$NS" wait --for=jsonpath='{.status.connected}'=true gitserver/gerrit --timeout=180s
-else
-  case "$REJECTED" in
-    *"secretRef is not supported with gitProvider gerrit"*) echo "    (skip) $REJECTED" ;;
-    *) echo "!! $REJECTED" >&2; exit 1 ;;
-  esac
-fi
+$KUBECTL apply -f "$HERE/manifests/gerrit-gitserver.yaml"
+$KUBECTL -n "$NS" wait --for=jsonpath='{.status.connected}'=true gitserver/gerrit --timeout=180s
 
 echo "==> Argo CD: TLS certificate and repo-creds for $HOST"
 CM_PATCH="$($KUBECTL -n "$NS" get secret gerrit-tls -o json | HOST="$HOST" python3 -I -c '

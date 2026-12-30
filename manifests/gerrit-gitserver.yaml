@@ -6,7 +6,6 @@ metadata:
   namespace: krci
 spec:
   gitProvider: gerrit
-  gitHost: gerrit-krci.127.0.0.1.nip.io
-  httpsPort: 443
+  url: https://gerrit-krci.127.0.0.1.nip.io
   secretRef:
     name: ci-gerrit

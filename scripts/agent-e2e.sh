@@ -33,7 +33,7 @@ call() {
   local out code
   out="$(curl -sS --noproxy '*' --resolve "$GL_HOST:$GL_PORT:127.0.0.1" --cacert "$TMP/gitlab-ca.crt" \
     -X "$1" -H @<(printf 'PRIVATE-TOKEN: %s\n' "$GL_TOKEN") -H 'Content-Type: application/json' \
-    ${3:+--data "$3"} -w '\n%{http_code}' "https://$GL_HOST:$GL_PORT/api/v4/$2")" || fail "GitLab $1 $2: curl error"
+    ${3:+--data "$3"} -w '\n%{http_code}' "$GL_URL/api/v4/$2")" || fail "GitLab $1 $2: curl error"
   code="$(tail -n 1 <<<"$out")"
   case "$code" in 2??) sed '$d' <<<"$out" ;; *) fail "GitLab $1 $2: HTTP $code" ;; esac
 }
@@ -57,12 +57,17 @@ say "Preconditions"
 PROJECT="$(jget -n "$NS" get codebase "$CODEBASE" -o jsonpath='{.spec.gitUrlPath}')"
 PROJECT="${PROJECT#/}"
 GIT_SERVER="$(jget -n "$NS" get codebase "$CODEBASE" -o jsonpath='{.spec.gitServer}')"
-GL_HOST="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.gitHost}')"
-GL_PORT="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.httpsPort}')"
-GL_PORT="${GL_PORT:-443}"
-GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.secretRef.name}{.spec.nameSshKeySecret}')"
+GL_URL="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.url}')"
+[ -n "$GL_URL" ] || fail "GitServer $NS/$GIT_SERVER not found or without spec.url"
+GL_HOST="${GL_URL#https://}"
+GL_PORT=443
+if [[ "$GL_HOST" =~ ^(.+):([0-9]+)$ ]]; then
+  GL_HOST="${BASH_REMATCH[1]}"
+  GL_PORT="${BASH_REMATCH[2]}"
+fi
+GL_SECRET="$(jget -n "$NS" get gitserver "$GIT_SERVER" -o jsonpath='{.spec.secretRef.name}')"
 GL_TOKEN="$(jget -n "$NS" get secret "$GL_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
-[ -n "$PROJECT" ] && [ -n "$GL_HOST" ] && [ -n "$GL_TOKEN" ] || fail "GitServer $NS/$GIT_SERVER incomplete"
+[ -n "$PROJECT" ] && [ -n "$GL_TOKEN" ] || fail "GitServer $NS/$GIT_SERVER incomplete"
 jget -n "$NS" get configmap gitlab-ca -o jsonpath='{.data.gitlab-ca\.crt}' >"$TMP/gitlab-ca.crt"
 PID="$(call GET "projects/$(jq -rn --arg p "$PROJECT" '$p | @uri')" | jq -r .id)"
 
