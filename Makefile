@@ -1,5 +1,5 @@
 # KubeRocketCI local test harness — kind + KubeRocketCI on Docker Desktop (macOS).
-# Run `make help` for the workflow. Typical first run:  make up
+# Run `make help` for the workflow. Typical first run:  SNAPSHOT=true make testbed
 SHELL := /bin/bash
 .ONESHELL:
 .DEFAULT_GOAL := help
@@ -13,6 +13,8 @@ KIND_NODE_IMAGE    ?= kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566
 NS                 ?= krci
 WILDCARD           ?= 127.0.0.1.nip.io
 EDP_VERSION        ?= 3.17.0
+# Lowest edp-install that values/edp-install.yaml supports (GitServer `url` + `secretRef`, `caCerts`).
+EDP_MIN_VERSION    := 3.18.0
 HELM_REPO_NAME     ?= epamedp
 HELM_REPO_URL      ?= https://epam.github.io/edp-helm-charts/stable
 # ingress-nginx is retired upstream; this is the final release. Its support table ends at
@@ -106,7 +108,7 @@ SECURITY_OPERATOR_IMAGE ?=
 # Gerrit + gerrit-operator (`make gerrit-up`, snapshot repo). Unreleased build, both empty by
 # default: GERRIT_OPERATOR_CHART = local chart (directory or .tgz), GERRIT_OPERATOR_IMAGE =
 # <repo>:<tag> loaded into kind.
-GERRIT_OPERATOR_VERSION ?= 2.28.0-SNAPSHOT.2
+GERRIT_OPERATOR_VERSION ?= 2.28.0-SNAPSHOT.10
 GERRIT_OPERATOR_CHART ?=
 GERRIT_OPERATOR_IMAGE ?=
 # Images `preload` pulls into the host docker cache (survives `make down`) and loads into
@@ -174,8 +176,15 @@ help: ## Show this help
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
 	  awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "Quick start:    make preflight && make testbed && make token"
+	@echo "Quick start:    SNAPSHOT=true make testbed && make token"
+	@echo "Release mode:   make testbed EDP_VERSION=x.y.z   (edp-install $(EDP_MIN_VERSION) or later)"
 	@echo "Snapshot mode:  SNAPSHOT=true make testbed   (from scratch only; one chart: make snapshot-<chart>, pin: SNAP_VERSION_<chart>=x.y.z-SNAPSHOT.n, unreleased build: SNAP_CHART_<chart>=<dir or .tgz> SNAP_IMAGE_<chart>=<repo>:<tag>)"
+
+.PHONY: edp-version
+edp-version:
+ifneq ($(SNAPSHOT),true)
+	@printf '%s\n' '$(EDP_MIN_VERSION)' '$(EDP_VERSION:v%=%)' | sort -VC || { echo "!! edp-install $(EDP_VERSION) is lower than $(EDP_MIN_VERSION): run SNAPSHOT=true make testbed" >&2; exit 1; }
+endif
 
 .PHONY: preflight
 preflight: ## Check docker RAM + required tools
@@ -273,9 +282,7 @@ argocd: ## Install Argo CD (chart $(ARGOCD_CHART_VERSION), single instance) + kr
 
 .PHONY: argocd-integrate
 argocd-integrate: ## (post-krci) Register the GitLab repo creds + create the ci-argocd secret in ns krci
-	ARGOCD_REPO_NAME='$(ARGOCD_REPO_NAME)' ARGOCD_REPO_URL='$(ARGOCD_REPO_URL)' \
-	  ARGOCD_CHART_VERSION='$(ARGOCD_CHART_VERSION)' ARGOCD_NS='$(ARGOCD_NS)' \
-	  bash scripts/argocd-integrate.sh
+	ARGOCD_NS='$(ARGOCD_NS)' bash scripts/argocd-integrate.sh
 
 # ---- KubeRocketCI -----------------------------------------------------------
 .PHONY: repo
@@ -305,13 +312,13 @@ snapshot-%: $$(if $$(SNAP_CHART_$$*),,repo-snapshot)
 	  --force-conflicts $(SNAP_HELM_ARGS) --wait --timeout 900s
 
 .PHONY: krci-dry-run
-krci-dry-run: $(EDP_REPO_TARGET) ## Render the chart (no install) to reveal required values
+krci-dry-run: edp-version $(EDP_REPO_TARGET) ## Render the chart (no install) to reveal required values
 	$(HELM) upgrade --install edp $(EDP_CHART_REF) \
 	  $(EDP_VERSION_FLAG) -n $(NS) --create-namespace \
 	  -f $(VALUES) --dry-run --debug 2>&1 | tail -60
 
 .PHONY: krci
-krci: $(EDP_REPO_TARGET) ## Install KubeRocketCI (edp-install $(EDP_VERSION), or SNAPSHOT=true for per-chart snapshots); renders GitServer/EL + in-cluster Portal (run gitlab-up first)
+krci: edp-version $(EDP_REPO_TARGET) ## Install KubeRocketCI (edp-install $(EDP_VERSION), or SNAPSHOT=true for per-chart snapshots); renders GitServer/EL + in-cluster Portal (run gitlab-up first)
 	# Portal env secret must exist before the chart (envFrom on a missing Secret blocks the pod).
 	$(KUBECTL) create namespace $(NS) --dry-run=client -o yaml | $(KUBECTL) apply -f -
 	$(KUBECTL) -n $(NS) apply -f manifests/krci-portal-secret.yaml
@@ -539,7 +546,7 @@ gitlab-users: ## (pre-krci) Onboard the KRCI GitLab users: Administrator profile
 	bash scripts/gitlab-users.sh
 
 .PHONY: gitlab-integrate
-gitlab-integrate: ## (post-krci) SSH known-hosts pin + package registry in the build tasks + GitOps repo
+gitlab-integrate: ## (post-krci) Package registry in the build tasks + GitOps repo
 	bash scripts/gitlab-integrate.sh
 
 .PHONY: e2e
@@ -597,7 +604,7 @@ gerrit-up: ## (post-krci, optional) Gerrit $(GERRIT_OPERATOR_VERSION) over HTTPS
 	  bash scripts/gerrit-up.sh
 
 .PHONY: gerrit-check
-gerrit-check: ## (after gerrit-up) Git over HTTPS from an operator pod and a TaskRun + Argo CD repository connection
+gerrit-check: ## (after gerrit-up) No SSH in Gerrit + Git over HTTPS from an operator pod and a TaskRun + Argo CD repository connection
 	CTX='$(CTX)' ARGOCD_NS='$(ARGOCD_NS)' bash scripts/gerrit-check.sh
 
 # --take-ownership: gerrit-up makes the GitServer, EventListener and Ingress outside Helm.
@@ -612,13 +619,13 @@ gerrit-pipelines: ## (after gerrit-up, snapshot testbed) edp-tekton with the Ger
 # ---- lifecycle --------------------------------------------------------------
 .PHONY: up
 up: preflight cluster metrics-server ingress cert-manager tekton argocd ## Platform prerequisites (cluster + metrics-server + ingress + cert-manager + Tekton + Argo CD; no KRCI yet)
-	@echo "Prerequisites up. Next: make testbed (adds deps + GitLab, then installs KRCI last)."
+	@echo "Prerequisites up. Next: SNAPSHOT=true make testbed (adds deps + GitLab, then installs KRCI last)."
 
 # Dependencies first, KRCI last (its values reference them), then the post-install glue:
 #   up (cluster -> metrics-server -> ingress -> cert-manager -> tekton -> argocd) -> prometheus -> tekton-results -> sonar -> gitlab-up -> krci -> gitlab-integrate -> argocd-integrate -> sonar-integrate
 .PHONY: testbed
-testbed: up prometheus tekton-results sonar gitlab-up krci gitlab-integrate argocd-integrate sonar-integrate ## Full platform: deps first, KRCI (with gitServers/registry values) last
-	@echo "Full platform up. KRCI installed last; GitServer/EventListener rendered from values. Validate: make e2e (SNAPSHOT=true testbed)"
+testbed: edp-version up prometheus tekton-results sonar gitlab-up krci gitlab-integrate argocd-integrate sonar-integrate ## Full platform: deps first, KRCI (with gitServers/registry values) last
+	@echo "Full platform up. KRCI installed last; GitServer/EventListener rendered from values. Validate: make e2e"
 
 .PHONY: down
 down: ## Delete the kind cluster

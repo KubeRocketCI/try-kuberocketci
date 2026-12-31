@@ -40,9 +40,6 @@ fail() { echo "E2E RESULT: FAIL — $*"; exit 1; }
 RESULTS="$(mktemp -d)"
 trap 'rm -rf "$RESULTS"' EXIT
 
-[ -n "$($KUBECTL -n "$NS" get gitserver gitlab -o jsonpath='{.spec.secretRef.name}')" ] ||
-  fail "needs a testbed made with SNAPSHOT=true: docs/gitlab-integration.md#ca-trust"
-
 # GitLab REST call from inside the gitlab pod (self-signed https://localhost).
 # Usage: gl_api METHOD PATH [JSON_BODY]
 gl_api() {

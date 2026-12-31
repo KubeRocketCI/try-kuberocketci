@@ -20,7 +20,7 @@
 
 <!-- Which make targets did you run? Paste the relevant outcome. -->
 
-- [ ] `make testbed` succeeds from zero
+- [ ] `SNAPSHOT=true make testbed` succeeds from zero
 - [ ] `make e2e` ends green (MR → review → merge → build → deploy)
 - [ ] Touched component target only (e.g. `make sonar`, `make argocd`) — specify:
 

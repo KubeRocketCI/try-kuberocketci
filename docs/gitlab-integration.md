@@ -40,27 +40,20 @@ The load-bearing details:
   `el-gitlab-krci.<wildcard>`), and Service (`el-edp-gitlab:8080`) are created when
   the GitServer's `spec.webhookUrl` is left empty.
 
-- **HTTPS Git, the default of 3.18.** In snapshot mode the `GitServer` has
-  `url` and `secretRef` (`values/snapshot/edp-tekton.yaml`): Git and the API use HTTPS with
-  the token. Release mode (`values/edp-install.yaml`, 3.17) uses SSH:
-  `nameSshKeySecret`, `gitUser`, `sshPort`.
-
 - **One secret carries everything.** The `ci-gitlab` secret holds `token`,
   `username`, and **`secretString`** — the latter is the webhook `X-Gitlab-Token`
   the ClusterInterceptor validates. The operator sets the same value as the webhook
-  token in GitLab. There is **no** per-EventListener secret. The SSH key `id_rsa`
-  is only for release mode and for a rollback to SSH (see
-  [Argo CD SSH credential](#argo-cd-ssh-credential)).
+  token in GitLab. There is **no** per-EventListener secret.
 
 - **A dedicated CI/CD user, not root.** `ci-gitlab` belongs to user `krci-ci`
   (**KRCI CI/CD**) with the Git Server prerequisites: Maintainer on group `krci`
-  and personal access token `krci` with scope `api`. It also has SSH key `krci`
-  (`id_rsa` above). Root
+  and personal access token `krci` with scope `api`. Root
   (**Administrator**) is the UI login and runs bootstrap through `gitlab-rails`
   (instance settings, group `krci`, group deploy tokens, the instance runner).
   See [GitLab users](#gitlab-users).
 
-- **HTTPS is mandatory.** The operator's GitLab REST client always uses `https://`
+- **HTTPS is mandatory.** The `GitServer` has `url` and `secretRef`: Git and the API use
+  HTTPS with the token. The operator's GitLab REST client always uses `https://`
   (`spec.url` of the `GitServer` accepts `https://` only). HTTP-only GitLab fails with
   *"server gave HTTP response to HTTPS client."* GitLab therefore serves TLS with a
   self-signed cert (`secret/gitlab-tls`), and the operator trusts that CA through the
@@ -68,9 +61,10 @@ The load-bearing details:
   `skipWebhookSSLVerification` covers only webhooks, **not** the API client — the CA
   is required.
 
-- **SSH on a fixed port.** The GitLab Service exposes `32222 → 22`. For the SSH
-  `GitServer` of release mode the operator's connection check and clones dial this port of
-  the GitLab host; the Argo CD SSH repo-creds use the same port.
+- **The platform does not use GitLab SSH.** GitLab has its SSH service (Service port
+  `32222 → 22`), but no platform user has an SSH key. Argo CD reads the GitOps repositories
+  over HTTPS with the token of `krci-ci` (`argocd/gitlab-creds-https`, made by
+  `argocd-integrate`).
 
 - **GitLab blocks local-network webhooks by default.** It is enabled
   programmatically via the application setting
@@ -79,28 +73,6 @@ The load-bearing details:
 - **Trigger events.** The operator's webhook fires on **merge_request + note**
   events (`push_events: false`). So the trigger is opening/updating/merging an MR,
   not a bare push.
-
-### Argo CD SSH credential
-
-`argocd-integrate` adds or removes the SSH repo-creds `argocd/gitlab-creds` and the GitLab
-host key, by the `GitServer` `gitlab`:
-
-| `GitServer` `gitlab` | SSH repo-creds and host key |
-|---|---|
-| `nameSshKeySecret` (release mode, rollback to SSH) | added, from `ci-gitlab/id_rsa` |
-| `secretRef` | removed |
-
-The removal stops while an Application or ApplicationSet has an SSH URL of this GitLab: the script
-prints the names and fails. Rewrite an ApplicationSet when no deploy runs; its
-Applications follow:
-
-```bash
-kubectl --context kind-krci -n krci get applicationset <name> -o json |
-  jq '.spec |= walk(if type == "string" then gsub("ssh://git@gitlab.127.0.0.1.nip.io:32222/(?<p>[A-Za-z0-9_./-]+?)(\\.git)?(?![A-Za-z0-9_./-])"; "https://gitlab.127.0.0.1.nip.io/\(.p).git") else . end)' |
-  kubectl --context kind-krci replace -f -
-```
-
-For an Application without an ApplicationSet, edit its `repoURL`.
 
 ## The review / build split
 
@@ -156,23 +128,22 @@ One secret, `custom-ca-certificates` (key `ca.crt`), holds the CA certificates o
 self-signed Git servers. `gitlab-up` makes it before `make krci`; `gerrit-up` adds the
 Gerrit CA.
 
-| Consumer | Snapshot mode | Release mode (3.17) |
+| Consumer | Chart | Value |
 |---|---|---|
-| codebase-operator | `caCerts` | `codebase-operator.caCerts` |
-| interceptor | `interceptor.caCerts` | no CA |
-| reporter | `reporter.caCerts` | `edp-tekton.reporter.extraVolumes`, cm `gitlab-ca` |
-| gitfusion | `caCerts` | `gitfusion.volumes`, cm `gitlab-ca` |
-| kaniko | `kaniko.customCert` | `edp-tekton.kaniko.customCert` |
-| Git tasks, status tasks | no value: they mount the secret when it exists | no CA |
+| codebase-operator | `codebase-operator` | `caCerts` |
+| interceptor | `edp-tekton` | `interceptor.caCerts` |
+| reporter | `edp-tekton` | `reporter.caCerts` |
+| gitfusion | `gitfusion` | `caCerts` |
+| kaniko | `edp-tekton` | `kaniko.customCert` |
+| Git tasks, status tasks | `edp-tekton` | none: they mount the secret when it exists |
+
+In release mode, the values are below the chart name in `values/edp-install.yaml`.
 
 - The Pods with `caCerts` do not start without the secret.
 - The Pods read the CA at start. `gitlab-up` and `gerrit-up` restart the Deployments that
   mount the secret when its content changes.
 - After a restart of the interceptor, the EventListeners refuse its new certificate for up to
   1 minute and drop webhook events. Send the event again in GitLab.
-- Release mode: the task `gitlab-set-status` of edp-tekton 0.30.0 does not report to this
-  GitLab (SSH URL with a port, no CA), so the review and build pipelines fail.
-  `make e2e` and `make e2e-java` need `SNAPSHOT=true`.
 - The build tasks `maven`, `python`, `npm`, `edp-npm` and `edp-pnpm` take the CA from cm
   `gitlab-ca`: see [registry-integration.md](registry-integration.md#tls-trust).
 
@@ -182,9 +153,9 @@ Gerrit CA.
 |---|---|
 | `manifests/gitlab.yaml` | Self-hosted GitLab CE (HTTPS, single pod, registry on `:5050`) |
 | `scripts/gitlab-up.sh` | Pre-KRCI: deploy GitLab + bootstrap creds/secrets + CoreDNS |
-| `scripts/gitlab-integrate.sh` | Post-KRCI: SSH known-hosts pin (snapshot operator; used by an SSH `GitServer` only) + build task patches + GitOps repo |
-| `values/edp-install.yaml` | Release mode: `edp-tekton.gitServers.gitlab` (SSH), registry, CA |
-| `values/snapshot/edp-tekton.yaml` | Snapshot mode: `gitServers.gitlab` (HTTPS), CA |
+| `scripts/gitlab-integrate.sh` | Post-KRCI: build task patches + GitOps repo |
+| `values/edp-install.yaml` | Release mode: `edp-tekton.gitServers.gitlab`, registry, CA |
+| `values/snapshot/edp-tekton.yaml` | Snapshot mode: `gitServers.gitlab`, CA |
 
 ## GitLab users
 
@@ -197,7 +168,7 @@ Every GitLab bootstrap step runs a script from `scripts/gitlab-rails/` through
   script.
 
 `onboard_gitlab_user` wraps `user.rb`: create the user, set name and avatar, set group
-access, replace the SSH key, rotate the token. It prints the new token. The caller shapes
+access, rotate the token. It prints the new token. The caller shapes
 its own Secret with `apply_secret NS NAME DIR` (one key per file; the namespace must
 exist).
 
@@ -208,5 +179,4 @@ exist).
 | `krci-agent` (KRCI Agent) | `scripts/substrate-integrate.sh` (optional; Substrate agents) | `krci-agents/gitlab` (`token`, `basic`), `krci-agents/krci-agent-dispatcher` (`gitlab-token`) |
 
 Add a user: one `onboard_gitlab_user` call in the script of the component that owns it,
-then `apply_secret`. Re-runs rotate tokens; `ci-gitlab` keeps its webhook secret and
-its SSH key (release mode and rollback only).
+then `apply_secret`. Re-runs rotate tokens; `ci-gitlab` keeps its webhook secret.

@@ -110,25 +110,15 @@ Release names equal chart names, so rendered resource names match the umbrella's
 and everything downstream (`*-integrate`, `status`, `e2e`) is mode-agnostic. One
 standalone-chart default differs from the umbrella and is corrected in values:
 `cd-pipeline-operator.secretManager` (umbrella sets `own`; needed for the `regcred`
-copy into Stage namespaces). The snapshot `codebase-operator` (≥2.35)
-also enforces SSH host-key verification, handled dynamically in `gitlab-integrate`.
-It applies to an SSH `GitServer` only: the snapshot GitLab `GitServer` uses HTTPS.
+copy into Stage namespaces).
 Modes are chosen **per cluster**: `make down` first to switch. A local chart or image can
 replace each snapshot chart: see [README](../README.md#snapshot-mode-snapshottrue).
-
 ## Declarative GitServer
 
 The `GitServer`, its EventListener, and Ingress are rendered by the edp-tekton chart
-from `gitServers` values — not applied imperatively:
-
-| Mode | Values | GitLab access |
-|---|---|---|
-| Snapshot | `gitServers` in `values/snapshot/edp-tekton.yaml` | HTTPS: `url`, `secretRef`, token |
-| Release (3.17) | `edp-tekton.gitServers` in `values/edp-install.yaml` | SSH: `nameSshKeySecret`; the 3.17 CRD requires the SSH fields |
-
-HTTPS is the GitLab default of 3.18. The SSH key in `ci-gitlab` is only for release
-mode and for a rollback to SSH (see
-[gitlab-integration.md](gitlab-integration.md#how-the-integration-is-wired)).
+from `gitServers` values (`values/snapshot/edp-tekton.yaml`; release mode:
+`edp-tekton.gitServers` in `values/edp-install.yaml`) — not applied imperatively. See
+[gitlab-integration.md](gitlab-integration.md#how-the-integration-is-wired).
 The rest of the GitLab wiring is split between Helm values and a little bash, by what
 each can own:
 
@@ -142,9 +132,8 @@ each can own:
 | CoreDNS rewrites, `krci-gitops` codebase | bash |
 
 Because the `ci-gitlab` secret is created **before** the chart renders the GitServer
-(in `gitlab-up`, pre-KRCI), the operator's connection check (snapshot: HTTPS API;
-release: SSH) passes on first reconcile and `gitserver.status.connected` flips to
-`true` shortly after install.
+(in `gitlab-up`, pre-KRCI), the operator's connection check (HTTPS API) passes on first
+reconcile and `gitserver.status.connected` flips to `true` shortly after install.
 
 ## Split-horizon DNS
 
@@ -176,9 +165,8 @@ The consumers take it from there:
 2. **kaniko** — chart value `kaniko.customCert`.
 3. **Git tasks and status tasks** — they mount the secret when it exists; no value.
 
-This list is for snapshot mode. Release mode (3.17) has `caCerts` only in codebase-operator:
-see [CA trust](gitlab-integration.md#ca-trust). The **kind node containerd** does not use the
-secret: `hosts.toml` has `skip_verify` for registry pulls.
+For the value of each chart, see [CA trust](gitlab-integration.md#ca-trust). The **kind node
+containerd** does not use the secret: `hosts.toml` has `skip_verify` for registry pulls.
 
 ## Container registry: reuse GitLab's own
 

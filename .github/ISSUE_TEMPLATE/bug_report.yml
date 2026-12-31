@@ -8,7 +8,7 @@ body:
       value: |
         Thanks for taking the time to file a bug! This project is a **local-only
         `kind` test bed** — please confirm the issue reproduces on a clean
-        `make down && make testbed` before filing.
+        `make down && SNAPSHOT=true make testbed` before filing.
   - type: textarea
     id: what-happened
     attributes:
@@ -72,7 +72,7 @@ body:
     attributes:
       label: Pre-flight checks
       options:
-        - label: I reproduced this on a clean `make down && make testbed`.
+        - label: I reproduced this on a clean `make down && SNAPSHOT=true make testbed`.
           required: true
         - label: I allocated at least 8 GB (12 GB+ for the full bed) to Docker.
           required: true

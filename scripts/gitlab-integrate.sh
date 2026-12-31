@@ -12,37 +12,8 @@ set -euo pipefail
 CTX="${CTX:-kind-krci}"
 NS="${NS:-krci}"
 GS_NAME="gitlab"
-WILDCARD="${WILDCARD:-127.0.0.1.nip.io}"
-GL_HOST="gitlab.${WILDCARD}"
 KUBECTL="kubectl --context $CTX"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-
-# The snapshot codebase-operator enforces SSH host key verification against its
-# ssh-known-hosts ConfigMap (chart: knownHosts.*; not disableable). GitLab generates
-# host keys per install, so they are pinned here from the running GitLab. The CM is
-# chart-owned (helm upgrade resets it; this step re-applies); the operator picks up CM
-# edits without a restart. No-op in release mode (no such ConfigMap).
-KH_CM="codebase-operator-ssh-known-hosts"
-if $KUBECTL -n "$NS" get cm "$KH_CM" >/dev/null 2>&1; then
-  echo "==> Pinning the GitLab SSH host keys ($GL_HOST, ports 22+32222) in cm $KH_CM"
-  # Both address forms: the GitServer connect check dials :32222 (bracket form); git
-  # clone/push dials :22 (bare hostname). Same gitlab svc.
-  KNOWN="$($KUBECTL -n gitlab exec deploy/gitlab -- sh -c 'cat /etc/gitlab/ssh_host_*.pub' \
-    | awk -v h="$GL_HOST" 'NF>=2 {print "["h"]:32222 "$1" "$2; print h" "$1" "$2}')"
-  CUR="$($KUBECTL -n "$NS" get cm "$KH_CM" -o jsonpath='{.data.ssh_known_hosts}')"
-  PATCH="$(CUR="$CUR" KNOWN="$KNOWN" HOST="$GL_HOST" python3 -c "
-import json, os
-cur, known, host = os.environ['CUR'], os.environ['KNOWN'], os.environ['HOST']
-kept = [l for l in cur.splitlines()
-        if not l.strip().startswith((host, '[' + host))]
-merged = '\n'.join(kept).rstrip() + '\n' + known + '\n'
-print(json.dumps({'data': {'ssh_known_hosts': merged}}) if merged != cur else '')")"
-  if [ -n "$PATCH" ]; then
-    $KUBECTL -n "$NS" patch cm "$KH_CM" -p "$PATCH"
-  else
-    echo "    already pinned"
-  fi
-fi
 
 echo "==> Waiting for the chart-rendered GitServer ($GS_NAME) to connect"
 for _ in $(seq 1 60); do
@@ -103,4 +74,4 @@ echo "==> gitlab-integrate done."
 echo "    GitServer : $GS_NAME  -> kubectl -n $NS get gitservers"
 echo "    Webhook   : EventListener edp-$GS_NAME (chart-managed), host el-$GS_NAME-$NS.<wildcard>"
 echo "    GitOps    : $NS/krci-gitops    Registry: gitlab.<wildcard>:5050 -> /$NS/<codebase>"
-echo "    Validate  : make e2e   (SNAPSHOT=true testbed; MR -> review -> merge -> build -> deploy demo/dev; PASS = all green)"
+echo "    Validate  : make e2e   (MR -> review -> merge -> build -> deploy demo/dev; PASS = all green)"

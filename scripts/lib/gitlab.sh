@@ -17,7 +17,7 @@ gl_rails() {
   local pod work kv key val n=0 out rc=0 json env=()
   pod="$($KUBECTL -n "$GL_NS" get pod -l app=gitlab -o jsonpath='{.items[0].metadata.name}')"
   work="/tmp/gl-rails.$$.$RANDOM"
-  # The runner runs as user git: work files must be world-readable (scripts, avatars, public keys).
+  # The runner runs as user git: work files must be world-readable (scripts, avatars).
   cat "$GL_RAILS_DIR/_lib.rb" "$GL_RAILS_DIR/$script" \
     | $KUBECTL -n "$GL_NS" exec -i "$pod" -- sh -c "mkdir -m 755 '$work' && cat > '$work/script.rb'"
   for kv in "$@"; do

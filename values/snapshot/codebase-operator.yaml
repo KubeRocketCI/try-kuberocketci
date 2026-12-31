@@ -1,5 +1,4 @@
-# codebase-operator as a standalone snapshot release. The GitLab SSH host keys are
-# wired post-install by scripts/gitlab-integrate.sh.
+# codebase-operator as a standalone snapshot release.
 
 # CA of the self-signed Git servers: secret custom-ca-certificates, made by
 # scripts/gitlab-up.sh before this release. The Pod does not start without it.

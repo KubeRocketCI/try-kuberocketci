@@ -1,5 +1,5 @@
 # KubeRocketCI (edp-install) values for LOCAL kind testing.
-# Chart: epamedp/edp-install 3.17.0  (verified against the chart's own values.yaml)
+# Chart: epamedp/edp-install, lowest version: Makefile EDP_MIN_VERSION.
 #
 # Stack that comes up with these values:
 #   codebase-operator, cd-pipeline-operator, edp-tekton (pipelines library),
@@ -36,26 +36,20 @@ codebase-operator:
 
 # edp-tekton (pipelines library) configuration.
 edp-tekton:
-  # The Tekton Reporter publishes review-pipeline reports as MR comments over the
-  # GitLab HTTPS API, so it needs the self-signed CA like gitfusion does — without
-  # it every publish fails x509 "unknown authority" and MRs get no report comment.
-  # Mount of cm `gitlab-ca` (created by scripts/gitlab-up.sh) into /etc/ssl/certs, which
-  # Go scans on top of the system bundle: edp-tekton 0.30.0 has no value `caCerts`.
+  # CA of the self-signed Git servers, see codebase-operator above. Without it the calls
+  # of the interceptor and the reporter to the Git server API fail with x509 "unknown
+  # authority", and MRs get no report comment.
+  interceptor:
+    caCerts:
+      enabled: true
   reporter:
+    caCerts:
+      enabled: true
     # Publish the tail of failed steps in the MR report comment (and grant the
     # reporter pods/log access). Off in the chart because pipeline output can carry
     # secrets; on here because this is a throwaway local testbed and that log tail
     # is the fastest way to see why a review pipeline failed.
     logsReporting: true
-    extraVolumes:
-      - name: gitlab-ca
-        configMap:
-          name: gitlab-ca
-    extraVolumeMounts:
-      - name: gitlab-ca
-        mountPath: /etc/ssl/certs/gitlab-ca.crt
-        subPath: gitlab-ca.crt
-        readOnly: true
 
   # Tell the kaniko build task that the registry uses a custom (self-signed) cert.
   # Flips `custom_certs=true` and mounts the CA at /kaniko/.custom-certs/ca.crt from
@@ -91,17 +85,15 @@ edp-tekton:
   # DECLARATIVE GitServer: the chart renders the GitServer CR + EventListener
   # (edp-gitlab) + its Ingress (event-listener-gitlab) from this map — replacing
   # the imperative `kubectl apply GitServer` + EL-readiness polling. It references
-  # the `ci-gitlab` secret (token/id_rsa/secretString) which scripts/gitlab-up.sh
+  # the `ci-gitlab` secret (token/username/secretString) which scripts/gitlab-up.sh
   # creates BEFORE this chart installs, so the GitServer connects on first reconcile.
   # The operator does not create a duplicate EL (it defers when one already exists).
   gitServers:
     gitlab:
       gitProvider: gitlab
-      host: gitlab.127.0.0.1.nip.io
-      gitUser: git
-      httpsPort: 443
-      sshPort: 32222
-      nameSshKeySecret: ci-gitlab
+      url: https://gitlab.127.0.0.1.nip.io
+      secretRef:
+        name: ci-gitlab
       webhook:
         skipWebhookSSLVerification: true
       eventListener:
@@ -123,22 +115,10 @@ gitfusion:
         paths:
           - path: /
             pathType: Prefix
-  # Trust the GitLab self-signed CA. gitfusion reaches GitLab over HTTPS with the
-  # self-signed cert, so without this its discovery calls fail x509 "unknown
-  # authority" (the symptom: Portal shows no repos). Declarative mount of cm
-  # `gitlab-ca` (created by scripts/gitlab-up.sh BEFORE this chart installs) at
-  # /etc/ssl/certs/gitlab-ca.crt — Go scans that dir on top of the system bundle, so
-  # public CAs still work. Applied at `make krci` time, so gitfusion trusts the CA on
-  # first start (no post-install patch / restart). gitfusion 0.8.1 has no value `caCerts`.
-  volumes:
-    - name: gitlab-ca
-      configMap:
-        name: gitlab-ca
-  volumeMounts:
-    - name: gitlab-ca
-      mountPath: /etc/ssl/certs/gitlab-ca.crt
-      subPath: gitlab-ca.crt
-      readOnly: true
+  # CA of the self-signed Git servers, see codebase-operator above. Without it the
+  # discovery calls fail x509 "unknown authority" (the symptom: Portal shows no repos).
+  caCerts:
+    enabled: true
 
 # We are NOT using External Secrets Operator locally. Disable it AND the
 # install-secret management so the chart does not create ExternalSecret objects
