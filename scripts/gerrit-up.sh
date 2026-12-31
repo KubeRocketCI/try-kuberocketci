@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Gerrit over HTTPS in ns krci. Requires `make krci` and `make argocd`. Re-runnable.
 # GERRIT_OPERATOR_CHART   local chart (directory or .tgz); empty: snapshot repo at GERRIT_OPERATOR_VERSION.
-# GERRIT_OPERATOR_IMAGE   <repo>:<tag> loaded into kind; empty: the image of the installed release,
-#                         else the chart image. Secret ci-gerrit needs an operator that creates it.
+# GERRIT_OPERATOR_IMAGE   <repo>:<tag> loaded into kind; empty: the chart image.
 set -euo pipefail
 
 CTX="${CTX:-kind-krci}"
@@ -38,12 +37,6 @@ else
 fi
 ARGS+=(-n "$NS" -f "$HERE/values/gerrit.yaml")
 IMAGE="${GERRIT_OPERATOR_IMAGE:-}"
-if [ -z "$IMAGE" ] && $HELM list -n "$NS" -q | grep -qx "$RELEASE"; then
-  IMAGE="$($HELM get values "$RELEASE" -n "$NS" -o json | python3 -I -c '
-import json, sys
-image = (json.load(sys.stdin) or {}).get("image") or {}
-print("%s:%s" % (image["repository"], image["tag"]) if image else "")')"
-fi
 if [ -n "$IMAGE" ]; then
   [[ "${IMAGE##*/}" == *:* ]] || {
     echo "!! GERRIT_OPERATOR_IMAGE=$IMAGE has no tag: use <repo>:<tag>" >&2
@@ -66,8 +59,7 @@ fi
 
 echo "==> Waiting for Gerrit to be ready and for secret ci-gerrit"
 $KUBECTL -n "$NS" wait --for=jsonpath='{.status.status}'=ready gerrit/gerrit --timeout=900s
-$KUBECTL -n "$NS" wait --for=create secret/ci-gerrit --timeout=300s ||
-  { echo "!! no secret ci-gerrit: set GERRIT_OPERATOR_IMAGE to an operator that creates it" >&2; exit 1; }
+$KUBECTL -n "$NS" wait --for=create secret/ci-gerrit --timeout=300s
 
 echo "==> CA bundle custom-ca-certificates (GitLab + Gerrit)"
 publish_custom_ca

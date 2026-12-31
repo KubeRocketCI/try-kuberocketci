@@ -8,7 +8,7 @@
 # Split-horizon DNS: both hostnames resolve to 127.0.0.1 for the browser and must reach
 # in-cluster services for pods. CoreDNS rewrites added here (the EL host is
 # deterministic: el-<gitserver>-<ns>.<wildcard>):
-#   - gitlab.<wildcard>          -> gitlab.gitlab.svc            (operator -> GitLab API/clone/SSH)
+#   - gitlab.<wildcard>          -> gitlab.gitlab.svc            (operator -> GitLab API/clone)
 #   - el-gitlab-krci.<wildcard>  -> ingress-nginx controller     (GitLab -> webhook EventListener)
 #
 # Extra CAs for GitLab outbound TLS: optional ConfigMap gitlab/trusted-certs, mounted at
@@ -139,13 +139,12 @@ $KUBECTL -n $GL_NS wait --for=condition=Ready pod -l app=gitlab --timeout=900s
 POD="$($KUBECTL -n $GL_NS get pod -l app=gitlab -o jsonpath='{.items[0].metadata.name}')"
 echo "==> GitLab pod: $POD"
 
-echo "==> Waiting for the GitLab API + SSH to actually serve (not just /-/health)"
-# /-/health (liveness) does not imply API/gitlab-shell ready. The GitServer connection
-# check (SSH:32222 + API) needs both on first reconcile.
+echo "==> Waiting for the GitLab API to actually serve (not just /-/health)"
+# /-/health (liveness) does not imply API ready. The GitServer connection check needs the
+# API on first reconcile.
 for _ in $(seq 1 90); do
   api="$($KUBECTL -n $GL_NS exec "$POD" -- curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/v4/version 2>/dev/null || echo 000)"
-  ssh_up="$($KUBECTL -n $GL_NS exec "$POD" -- bash -c 'timeout 3 bash -c "echo > /dev/tcp/127.0.0.1/22" 2>/dev/null && echo ok' 2>/dev/null || true)"
-  case "$api" in 200|401) [ "$ssh_up" = "ok" ] && { echo "    GitLab API ($api) + SSH ready"; break; };; esac
+  case "$api" in 200|401) echo "    GitLab API ($api) ready"; break ;; esac
   sleep 5
 done
 
@@ -232,8 +231,8 @@ fi
 
 echo "==> Publishing the CA: secret custom-ca-certificates (bundle) + cm gitlab-ca (GitLab only)"
 # secret custom-ca-certificates (key ca.crt): chart values `caCerts` and `kaniko.customCert`,
-# the Git tasks and the status tasks. cm gitlab-ca: the patched build tasks, the Agent
-# Substrate, and the reporter and gitfusion in release mode.
+# the Git tasks and the status tasks. cm gitlab-ca: the patched build tasks and the Agent
+# Substrate.
 publish_custom_ca
 $KUBECTL -n $GL_NS get secret gitlab-tls -o jsonpath='{.data.tls\.crt}' | base64 -d > /tmp/gitlab-ca.crt
 $KUBECTL -n "$NS" create configmap gitlab-ca --from-file=gitlab-ca.crt=/tmp/gitlab-ca.crt \
@@ -245,6 +244,6 @@ echo "==> gitlab-up done."
 echo "    GitLab UI : https://$GL_HOST   (self-signed cert)"
 echo "    User      : root (Administrator)"
 echo "    Password  : $GL_ROOT_PW   (local only — also shown by 'make status')"
-echo "    CI user   : krci-ci (KRCI CI/CD; token + SSH key in secret $NS/ci-gitlab)"
+echo "    CI user   : krci-ci (KRCI CI/CD; token in secret $NS/ci-gitlab)"
 echo "    Next: 'make krci' renders the GitServer/EventListener/Ingress from values,"
 echo "          then 'make gitlab-integrate' applies the build task patches + GitOps repo."

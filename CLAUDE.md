@@ -33,10 +33,11 @@ See [docs/gitlab-ci.md](docs/gitlab-ci.md).
 There is no app build/lint/unit-test step — this repo *orchestrates a cluster* via the
 `Makefile`. `make help` lists every target; all are idempotent and independently runnable.
 
-- **Stand up:** `make preflight` (RAM/tool check) → `make testbed` (~18–20 min: deps
-  first, KRCI installed **last**) → `make token` (24h Portal bearer token). `make up`
+- **Stand up:** `SNAPSHOT=true make testbed` (~18–20 min: `preflight`, deps first, KRCI
+  installed **last**) → `make token` (24h Portal bearer token). `make up`
   brings up only the prerequisites (cluster → ingress → cert-manager → Tekton → Argo CD).
-  `SNAPSHOT=true make testbed` installs KRCI from the snapshot helm repo instead, one
+  Release mode (no `SNAPSHOT`) needs `EDP_VERSION` at `EDP_MIN_VERSION` or later; `make testbed`
+  and `make krci` stop on a lower version. Snapshot mode installs KRCI from the snapshot helm repo, one
   release per chart (from scratch only — `make down` to switch modes; values in
   `values/snapshot/`; re-roll one chart with `make snapshot-<chart>`; unreleased build:
   `SNAP_CHART_<chart>=<dir or .tgz>`, `SNAP_IMAGE_<chart>=<repo>:<tag>`, CRD step and chart
@@ -52,12 +53,11 @@ There is no app build/lint/unit-test step — this repo *orchestrates a cluster*
 - **Issue agent:** `make agent-e2e` (after `make substrate-integrate` and `make substrate-hook`).
   `kubectl-ate` is `.cache/substrate/<SUBSTRATE_VERSION>/bin/kubectl-ate`; flags go after the plugin
   name: `kubectl ate --context kind-krci get actors -a krci-agents`.
-- **Gerrit (optional):** `make gerrit-up GERRIT_OPERATOR_IMAGE=<repo>:<tag>` → `make gerrit-check`;
+- **Gerrit (optional):** `make gerrit-up` → `make gerrit-check`;
   pipelines: `make gerrit-pipelines` (overlay `values/snapshot/local-gerrit.yaml`); see [docs/gerrit.md](docs/gerrit.md).
 - **Validate (these are the "tests"):** the `make e2e*` targets under [CI paths](#ci-paths).
   Each target just runs its `scripts/*.sh`, so `bash scripts/e2e.sh` (etc.) works directly
-  for one path. Full from-zero: `make down && SNAPSHOT=true make testbed && make e2e`. The Tekton
-  paths fail in release mode (3.17): [docs/gitlab-integration.md](docs/gitlab-integration.md#ca-trust).
+  for one path. Full from-zero: `make down && SNAPSHOT=true make testbed && make e2e`.
 
 ## Conventions
 
@@ -76,7 +76,7 @@ There is no app build/lint/unit-test step — this repo *orchestrates a cluster*
   GitLab CI component). Keep deviations minimal — prefer the upstream behaviour when it works.
 - **Self-signed GitLab over HTTPS.** The operator's GitLab client is HTTPS-only; the CA
   (`secret/gitlab-tls`) is trusted in several places: secret `custom-ca-certificates` through
-  chart values (operator, interceptor, reporter, `gitfusion`, kaniko; release mode differs,
+  chart values (operator, interceptor, reporter, `gitfusion`, kaniko;
   see [CA trust](docs/gitlab-integration.md#ca-trust)), buildkit `SSL_CERT_FILE`, runner
   certs. Split-horizon DNS (CoreDNS rewrites) makes `gitlab.127.0.0.1.nip.io` resolve to
   the in-cluster Service for pods.

@@ -2,7 +2,6 @@
 global:
   platform: kubernetes
   dnsWildCard: 127.0.0.1.nip.io
-  gerritSSHPort: "30022"
   admins: []
   developers: []
 

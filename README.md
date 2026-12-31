@@ -6,7 +6,7 @@
 > KubeRocketCI Portal — all inside a disposable `kind` cluster on Docker Desktop.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![KubeRocketCI](https://img.shields.io/badge/KubeRocketCI-3.17.0-7B42BC.svg)](https://docs.kuberocketci.io)
+[![KubeRocketCI](https://img.shields.io/badge/KubeRocketCI-3.18%20snapshot-7B42BC.svg)](https://docs.kuberocketci.io)
 [![Kubernetes: kind](https://img.shields.io/badge/Kubernetes-kind-326CE5.svg)](https://kind.sigs.k8s.io/)
 [![CI: Tekton](https://img.shields.io/badge/CI-Tekton-FD495C.svg)](https://tekton.dev/)
 [![CD: Argo CD](https://img.shields.io/badge/CD-Argo%20CD-EF7B4D.svg)](https://argo-cd.readthedocs.io/)
@@ -95,8 +95,8 @@ SNAPSHOT=true make testbed   # ~18-20 min: all dependencies, then KubeRocketCI i
 make e2e                     # ~12 min: MR -> review -> merge -> build -> deploy; PASS = all green + app deployed
 ```
 
-`make e2e` and `make e2e-java` need a testbed made with `SNAPSHOT=true make testbed`. In release
-mode (3.17) the GitLab status task fails: see [CA trust](docs/gitlab-integration.md#ca-trust).
+Without `SNAPSHOT=true` (release mode) the testbed installs `edp-install` at `EDP_VERSION`. Release
+mode needs 3.18.0 or later: `make testbed` and `make krci` stop on a lower version.
 
 `make testbed` builds in **dependency order** and installs KubeRocketCI **last** so
 the chart wires itself to what's already up:
@@ -162,7 +162,7 @@ KubeRocketCI deploys still go through Argo CD. Read the design docs:
 | Ingress      | ingress-nginx                              | controller-v1.15.1              | ingress-nginx    |
 | Certs        | cert-manager                               | v1.21.2                         | cert-manager     |
 | CI engine    | Tekton Pipelines / Triggers                | v1.6.7 / v0.37.1                | tekton-pipelines |
-| Platform     | KubeRocketCI (edp-install)                 | 3.17.0                          | krci             |
+| Platform     | KubeRocketCI                               | latest snapshot charts          | krci             |
 | Monitoring   | kube-prometheus-stack (+Grafana)           | 91.5.2                          | monitoring       |
 | Run storage  | Tekton Results (+ minimal Postgres)        | v0.21.0                         | tekton-pipelines |
 | CD engine    | Argo CD (single instance)                  | chart 10.20.14 / v3.6.7         | argocd           |
@@ -197,8 +197,7 @@ GitLab users (`make gitlab-users`, run by `make gitlab-up`):
 | `root`    | Administrator | instance admin       | password above (UI login)                                      |
 | `krci-ci` | KRCI CI/CD    | Maintainer on `krci` | token in secret `krci/ci-gitlab`; no password login            |
 
-Snapshot mode connects GitLab over HTTPS with this token (`GitServer` with `secretRef`).
-The SSH key in `krci/ci-gitlab` is only for release mode and for a rollback to SSH.
+The platform connects to GitLab over HTTPS with this token (`GitServer` with `secretRef`).
 
 The optional `make substrate` installs Agent Substrate from its release images (re-run after a
 Docker restart); `make substrate-integrate` then adds `krci-agent` (**KRCI Agent**, Developer on
@@ -263,7 +262,7 @@ kubectl -n krci-agents get secret anthropic -o jsonpath='{.data.api-key}' | base
 
 `make help` lists everything. Build piecemeal or all at once — each capability
 target is independent and idempotent, so you can rebuild/debug one component without
-touching the rest.
+touching the rest. Set `SNAPSHOT=true` for `krci`, `krci-dry-run` and `testbed`.
 
 ```bash
 make up               # prerequisites only: cluster -> metrics-server -> ingress -> cert-manager -> tekton -> argocd
@@ -284,8 +283,9 @@ make testbed          # the full platform, in the order shown above
 make defectdojo            # DefectDojo (chart 1.9.70 = 3.5.200) with the chart's bundled PostgreSQL + Valkey, + Trivy Operator (0.37.0)
 make defectdojo-integrate  # admin API token -> ci-defectdojo, Portal DEFECTDOJO_TOKEN, krci-security-operator secret + install the operator
 make defectdojo-down       # uninstall the operator, DefectDojo + Trivy Operator, delete their namespaces, the Trivy CRDs and the credentials above
-make gerrit-up GERRIT_OPERATOR_IMAGE=<repo>:<tag>   # Gerrit over HTTPS in ns krci, with an Argo CD repo credential (snapshot testbed; docs/gerrit.md)
-make gerrit-check          # DNS, CA trust and CI credential: operator pod, TaskRun, Argo CD
+make gerrit-up             # Gerrit over HTTPS in ns krci, with an Argo CD repo credential (docs/gerrit.md)
+make gerrit-check          # no SSH in Gerrit; DNS, CA trust and CI credential: operator pod, TaskRun, Argo CD
+make gerrit-pipelines      # edp-tekton with the Gerrit pipelines
 
 make status           # cluster + KRCI + capabilities overview + values for the Portal .env
 make token            # 24h cluster-admin bearer token (Portal login)
@@ -481,7 +481,7 @@ deliberate ways. Each is documented in full — with the rationale — in
 | Tekton Results | single stock `postgres:16-alpine` (no Crunchy PGO)                                                                                        |
 | GitLab         | self-hosted dependency on self-signed HTTPS; CoreDNS split-horizon + containerd registry mirror                                           |
 | Registry       | reuses GitLab's own Container Registry at `:5050` instead of a separate one                                                               |
-| Chart source   | optional `SNAPSHOT=true` mode installs pre-release charts, one release per chart (see [Snapshot mode](#snapshot-mode-snapshottrue))       |
+| Chart source   | `SNAPSHOT=true` mode installs pre-release charts, one release per chart (see [Snapshot mode](#snapshot-mode-snapshottrue))       |
 | Image cache    | `make preload` (auto in `gitlab-up`) keeps the ~3GB GitLab image in the host docker cache so rebuilds skip the download                   |
 
 For the how and why behind each row, see [docs/architecture.md](docs/architecture.md)
@@ -521,7 +521,7 @@ scripts/gitlab-users.sh                 # GitLab users: Administrator profile, k
 scripts/lib/gitlab.sh                   # GitLab helpers: gl_rails, onboard_gitlab_user, apply_secret
 scripts/lib/substrate.sh                # Agent Substrate helpers: ate_run, ate_policy_grant (atespace or global access policy)
 scripts/gitlab-rails/*.rb               # gitlab-rails runner scripts (users, group, deploy tokens, runner)
-scripts/gitlab-integrate.sh             # (post-krci) SSH known-hosts pin (used by an SSH GitServer only) + build task patches + GitOps repo
+scripts/gitlab-integrate.sh             # (post-krci) build task patches + GitOps repo
 scripts/argocd-integrate.sh             # (post-krci) repo creds + CA + ci-argocd + deploy patch
 scripts/sonar-integrate.sh              # (post-krci) mint token + ci-sonarqube secret
 scripts/defectdojo-integrate.sh         # (optional) admin API token -> ci-defectdojo, Portal DEFECTDOJO_TOKEN, krci-security-operator secret + release; --remove for defectdojo-down
@@ -545,7 +545,7 @@ KubeRocketCI platform up in a `kind` cluster on Docker Desktop. It is not KRCI
 itself — it installs and wires KRCI plus its dependencies for local use.
 
 **How long does it take and what does it need?**
-About **18–20 minutes** for `make testbed` and **~12 minutes** for `make e2e`, on
+About **18–20 minutes** for `SNAPSHOT=true make testbed` and **~12 minutes** for `make e2e`, on
 Docker Desktop with **12 GB+ RAM** allocated for the full bed.
 
 **Does it work on Apple Silicon (arm64)?**

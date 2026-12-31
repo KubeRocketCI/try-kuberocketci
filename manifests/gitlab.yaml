@@ -178,9 +178,8 @@ spec:
     - name: ssh
       port: 22
       targetPort: 22
-    # GitLab advertises clone URLs on 32222 (gitlab_shell_ssh_port) and the GitServer CR
-    # sets sshPort: 32222; the codebase-operator's SSH check and git clone dial
-    # gitlab.<wildcard>:32222 (CoreDNS -> this Service) -> in-container sshd on 22.
+    # GitLab advertises SSH clone URLs on 32222 (gitlab_shell_ssh_port) -> in-container sshd
+    # on 22. The platform does not use it.
     - name: ssh-ext
       port: 32222
       targetPort: 22

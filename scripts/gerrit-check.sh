@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks DNS, CA trust and the CI credential for Gerrit, after `make gerrit-up`.
-# Writes nothing to Gerrit.
+# Checks that Gerrit has no SSH, then DNS, CA trust and the CI credential, after
+# `make gerrit-up`. Writes nothing to Gerrit.
 set -euo pipefail
 
 CTX="${CTX:-kind-krci}"
@@ -10,6 +10,19 @@ HOST="gerrit-krci.127.0.0.1.nip.io"
 ARGOCD_HOST="argocd.127.0.0.1.nip.io"
 REPO="https://${HOST}/All-Projects"
 KUBECTL="kubectl --context $CTX"
+
+echo "==> No SSH: Service ports, Secrets, sshd.listenAddress"
+PORTS="$($KUBECTL -n "$NS" get svc gerrit -o jsonpath='{.spec.ports[*].name}')"
+[ "$PORTS" = ui ] || { echo "!! Service gerrit: want the port ui only, got: $PORTS" >&2; exit 1; }
+SECRETS="$($KUBECTL -n "$NS" get secret -o name)"
+if KEYS="$(grep -E '^secret/(gerrit-admin|.*-sshkey)$' <<<"$SECRETS")"; then
+  echo "!! SSH key Secrets in ns $NS:" $KEYS >&2
+  exit 1
+fi
+LISTEN="$($KUBECTL -n "$NS" exec deploy/gerrit -- \
+  git config -f /var/gerrit/review_site/etc/gerrit.config --get-all sshd.listenAddress)" || LISTEN=""
+[ "$LISTEN" = off ] || { echo "!! sshd.listenAddress of Gerrit: want off, got: ${LISTEN:-nothing}" >&2; exit 1; }
+echo "    none"
 
 echo "==> codebase-operator pod: resolve $HOST, git ls-remote"
 $KUBECTL -n "$NS" exec deploy/codebase-operator -- getent hosts "$HOST"

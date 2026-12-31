@@ -2,9 +2,7 @@
 #   username (required)                      found, or created (random password, @example.invalid email, confirmed)
 #   name, avatar (pod path)                  profile
 #   group + access                           membership set to access (guest|reporter|developer|maintainer|owner)
-#   ssh_title + ssh_pub                      SSH key with that title; replaced when the key differs
 #   token_name + scopes + expires_days       tokens with that name revoked; new token in the result
-#   revoke_tokens, remove_keys (comma lists) tokens / SSH keys with these names removed
 # Result: username, id, access, expires, token, summary.
 
 username = arg(:username)
@@ -26,9 +24,6 @@ elsif opt(:name)
   user.save!
 end
 
-list(:revoke_tokens).each { |n| user.personal_access_tokens.active.where(name: n).update_all(revoked: true) }
-list(:remove_keys).each { |t| user.keys.where(title: t).destroy_all }
-
 access = nil
 if opt(:group)
   group = group!(opt(:group))
@@ -36,15 +31,6 @@ if opt(:group)
   group.add_member(user, level)
   access = group.member(user)&.access_level
   abort("membership of #{username} in #{group.full_path} not set") unless access == level
-end
-
-if opt(:ssh_title)
-  pub = arg(:ssh_pub).strip
-  key = user.keys.find_by(title: opt(:ssh_title))
-  unless key && key.key.strip == pub
-    key&.destroy!
-    user.keys.create!(with_organization(Key, title: opt(:ssh_title), key: pub))
-  end
 end
 
 token = nil

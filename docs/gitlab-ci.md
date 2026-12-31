@@ -102,7 +102,7 @@ runs upstream-as-is. The Codebase also sets
 ## Run it
 
 ```bash
-make testbed       # full platform (or ensure it's already up)
+SNAPSHOT=true make testbed   # full platform (or ensure it's already up)
 make gitlab-ci     # set up: install the runner + mirror the component + seed the app + CI vars + Codebase
 make e2e-gitlabci  # MR -> review pipeline -> merge -> build pipeline; PASS = both green
 ```
